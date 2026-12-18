@@ -6,6 +6,7 @@
 #include <cmath>
 #include <deque>
 
+#include "ntp_client.h"
 #include "pins.h"
 
 namespace app {
@@ -108,7 +109,9 @@ void applyConfig(const AppConfig &c) {
   g_readings.assign(g_cfg.meters.size(), Reading());
   remapHistory();
   config::save(g_cfg);
+  String ntp = g_cfg.ntpServer;
   unlock();
+  ntpclient::setServer(ntp);
   pollRequested = true;
 }
 
@@ -222,6 +225,7 @@ void begin() {
   mtx = xSemaphoreCreateRecursiveMutex();
   pinMode(PIN_MBUS_OVERLOAD, INPUT_PULLUP);
   config::load(g_cfg);
+  ntpclient::setServer(g_cfg.ntpServer);
   g_readings.assign(g_cfg.meters.size(), Reading());
   remapHistory();
   mbus::begin(PIN_MBUS_RX, PIN_MBUS_TX);
@@ -327,6 +331,7 @@ String statusJson() {
   unlock();
   time_t now = time(nullptr);
   if (now > 1700000000) doc["time"] = (uint32_t)now;
+  ntpclient::toJson(doc["ntp"].to<JsonObject>());
   String out;
   serializeJson(doc, out);
   return out;

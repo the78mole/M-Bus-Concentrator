@@ -11,6 +11,7 @@ static const char *KEY = "cfg";
 String toJson(const AppConfig &cfg) {
   JsonDocument doc;
   doc["interval"] = cfg.intervalSec;
+  doc["ntp"] = cfg.ntpServer;
   JsonArray arr = doc["meters"].to<JsonArray>();
   for (const auto &m : cfg.meters) {
     JsonObject o = arr.add<JsonObject>();
@@ -33,6 +34,9 @@ bool fromJson(const String &json, AppConfig &cfg, String &err) {
   AppConfig c;
   c.intervalSec = doc["interval"] | 900;
   if (c.intervalSec < 10) c.intervalSec = 10;
+  c.ntpServer = doc["ntp"] | "";
+  c.ntpServer.trim();
+  if (c.ntpServer.length() > 63 || c.ntpServer.indexOf(' ') >= 0) { err = "invalid NTP server"; return false; }
   for (JsonObject o : doc["meters"].as<JsonArray>()) {
     MeterConfig m;
     int addr = o["address"] | -1;

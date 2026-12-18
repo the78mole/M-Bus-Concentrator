@@ -92,7 +92,6 @@ void loop() {
   if (WiFi.status() == WL_CONNECTED && !mdnsStarted) {
     Serial.printf("wifi: connected, IP %s, http://%s.local/\n", WiFi.localIP().toString().c_str(), g_host.c_str());
     if (MDNS.begin(g_host.c_str())) MDNS.addService("http", "tcp", 80);
-    configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org", "time.nist.gov");
     mdnsStarted = true;
   }
 }

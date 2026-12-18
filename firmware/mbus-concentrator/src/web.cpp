@@ -5,6 +5,7 @@
 #include <WiFi.h>
 
 #include "app.h"
+#include "ntp_client.h"
 #include "web_ui.h"
 
 namespace web {
@@ -76,6 +77,7 @@ void begin() {
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/readings", HTTP_GET, [] { sendJson(app::readingsJson()); });
   server.on("/api/history", HTTP_GET, [] { sendJson(app::historyJson(server.arg("meter").toInt())); });
+  server.on("/api/ntp/sync", HTTP_POST, [] { ntpclient::requestSync(); sendJson("{\"ok\":true}"); });
   server.on("/api/poll", HTTP_POST, [] { app::requestPoll(); sendJson("{\"ok\":true}"); });
   server.on("/api/scan", HTTP_GET, [] { sendJson(app::scanJson()); });
   server.on("/api/scan", HTTP_POST, handleScanStart);

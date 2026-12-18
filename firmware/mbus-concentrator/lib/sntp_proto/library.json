@@ -1,0 +1,7 @@
+{
+  "name": "sntp_proto",
+  "version": "0.1.0",
+  "description": "SNTP (RFC 4330) packet encoding/decoding, platform independent",
+  "frameworks": "*",
+  "platforms": "*"
+}

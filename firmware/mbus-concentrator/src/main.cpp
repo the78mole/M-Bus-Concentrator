@@ -2,6 +2,7 @@
 #include <Arduino.h>
 
 #include "app.h"
+#include "ntp_client.h"
 #include "pins.h"
 #include "web.h"
 #include "wifi_setup.h"
@@ -31,6 +32,7 @@ void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.printf("\nM-Bus concentrator %s\n", FW_VERSION);
+  ntpclient::begin();
   app::begin();
   wifisetup::begin(ENV_HOSTNAME);
   web::begin();

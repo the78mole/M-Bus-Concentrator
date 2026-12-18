@@ -74,8 +74,9 @@ pio device monitor
 
 ## Tests
 
-The M-Bus decoder lives in [`lib/mbus_proto`](lib/mbus_proto) as plain C++17
-without Arduino dependencies. Its unit tests run on the host:
+The M-Bus decoder lives in [`lib/mbus_proto`](lib/mbus_proto) and the SNTP packet
+handling in [`lib/sntp_proto`](lib/sntp_proto), both plain C++17 without Arduino
+dependencies. Their unit tests run on the host:
 
 ```sh
 pio test -e native
@@ -91,6 +92,31 @@ runs the tests and builds the `dev` and `release` firmware on every push and PR.
 flowchart LR
     T[test/test_mbus_proto] --> P[lib/mbus_proto<br/>frames + decoder]
     S[src/mbus.cpp<br/>UART I/O] --> P
+    TN[test/test_sntp_proto] --> N[lib/sntp_proto<br/>SNTP packets]
+    C[src/ntp_client.cpp<br/>UDP + sync task] --> N
+```
+
+## Time (SNTP)
+
+A small SNTP client of its own (no lwIP SNTP) sets the clock (time zone CET/CEST).
+It asks the WiFi default gateway first, because most routers run an NTP server.
+If the gateway does not answer within 2 × 1.5 s, it uses `pool.ntp.org`. A server
+entered in the settings replaces the gateway as first choice. After a successful
+sync it syncs again every hour; after a failure it retries after 30 s, doubling
+up to 15 min. The active server, source, stratum and offset are in
+`/api/status` → `ntp` and on the Übersicht tab.
+
+```mermaid
+flowchart TD
+    W[WiFi connected] --> Q{NTP server set<br/>in settings?}
+    Q -- no --> G[ask default gateway]
+    Q -- yes --> U[ask that server]
+    G -- answer --> OK[set clock,<br/>next sync in 1 h]
+    U -- answer --> OK
+    G -- timeout / invalid --> F[ask pool.ntp.org]
+    U -- timeout / invalid --> F
+    F -- answer --> OK
+    F -- timeout --> R[retry in 30 s … 15 min]
 ```
 
 ## Web UI and REST API
@@ -101,7 +127,7 @@ The web UI has three tabs:
 * **Bus-Teilnehmer**: one collapsible panel per configured meter with its key
   current values; expanded, it shows a chart per measurement for the last hour
   plus all records and the raw telegrams. The bus scan sits below.
-* **Einstellungen**: polling interval, meter list, reboot
+* **Einstellungen**: polling interval, meter list, NTP server, reboot
 
 The device keeps the current (storage 0) variable values (temperatures, power,
 flow, ...; not the monotonic counters like energy or volume) of the last hour per
@@ -111,14 +137,15 @@ The history is lost on reboot.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/` | Web UI |
-| GET | `/api/status` | uptime, overload, scan/poll state, seconds until next poll |
+| GET | `/api/status` | uptime, overload, scan/poll state, seconds until next poll, time and NTP state |
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last decoded telegram per configured meter |
 | GET | `/api/history?meter=<i>` | last hour of current values: `{"series":[{"name","unit","v":[…]}],"t":[seconds ago…]}` |
 | POST | `/api/poll` | poll all meters now |
+| POST | `/api/ntp/sync` | sync the clock now |
 | GET/POST | `/api/scan` | scan state / start scan `{"from":0,"to":250,"bauds":[2400]}` |
 | POST | `/api/scan/stop` | abort scan |
-| GET/POST | `/api/config` | `{"interval":900,"meters":[{"name","address","baud"}]}` |
+| GET/POST | `/api/config` | `{"interval":900,"ntp":"","meters":[{"name","address","baud"}]}` (`ntp` empty = gateway) |
 | POST | `/api/reboot` | restart |
 
 Primary address 254 is the broadcast address: it works when exactly one meter

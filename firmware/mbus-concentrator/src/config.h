@@ -14,6 +14,7 @@ struct MeterConfig {
 
 struct AppConfig {
   uint32_t intervalSec = 900;
+  String ntpServer;         // "" = default gateway, fallback pool.ntp.org
   std::vector<MeterConfig> meters;
 };
 

@@ -3,7 +3,7 @@
 #include <Arduino.h>
 
 static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="de"><head><meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>M-Bus Concentrator</title>
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--fg:#191919;--mut:#666;--acc:#257de0;--series:#257de0;--series2:#f47230;--ok:#008a17;--err:#d03b3b;--bd:#e3e6ea;--grid:#eceef1}
@@ -41,7 +41,7 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 .tiles{display:flex;flex-wrap:wrap;gap:.6rem 2rem;margin-top:.7rem;font-variant-numeric:tabular-nums}.tile span{display:block;font-size:.78rem;color:var(--mut)}.tile b{font-size:1.15rem;font-weight:600}
 .charts{display:grid;gap:1rem 1.4rem;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:.6rem}@media(max-width:700px){.charts{grid-template-columns:1fr}}
 .ch canvas{height:170px!important}.lg{display:inline-flex;align-items:center;gap:.3rem;margin-left:.7rem;font-weight:400;color:var(--mut)}.lg i{width:12px;height:2px;display:inline-block}
-.ch{position:relative}.ch h4{margin:0 0 .2rem;font-size:.85rem;font-weight:600;display:flex;justify-content:space-between;gap:.5rem}
+.ch{position:relative}.ch h4{margin:0 0 .2rem;font-size:.85rem;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:.5rem;height:1.3rem;line-height:1.3rem;white-space:nowrap;overflow:hidden}
 .ch h4 span{font-weight:400;color:var(--mut)}.ch canvas{width:100%;height:140px;display:block}
 .tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:.25rem .5rem;font-size:.8rem;box-shadow:0 2px 8px #0002;white-space:nowrap;display:none}
 </style></head><body>
@@ -69,6 +69,7 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <section><h2>System</h2><table class="kv"><tbody>
 <tr><td>Firmware</td><td id="iVer">–</td></tr><tr><td>ESP-IDF</td><td id="iSdk">–</td></tr>
 <tr><td>Laufzeit</td><td id="iUp">–</td></tr><tr><td>Uhrzeit</td><td id="iTime">–</td></tr>
+<tr><td>Zeitserver</td><td id="iNtp">–</td></tr>
 <tr><td>Zähler konfiguriert</td><td id="iMeters">–</td></tr><tr><td>Abfrageintervall</td><td id="iInt">–</td></tr>
 </tbody></table></section></div></div>
 
@@ -92,6 +93,9 @@ Baudrate <label><input type="checkbox" class="bd" value="300"> 300</label>
 <table><thead><tr><th>Name</th><th>Adresse</th><th>Baud</th><th>Info</th><th></th></tr></thead><tbody id="cfgMeters"></tbody></table>
 <div class="row" style="margin-top:.8rem"><button id="bAdd" class="sec">Zähler manuell hinzufügen</button>
 <button id="bSave">Speichern</button><span id="cfgMsg" class="mut"></span></div></section>
+<section><h2>Uhrzeit</h2>
+<div class="row">NTP-Server <input id="ntp" placeholder="leer = Gateway" style="width:14rem"> <button id="bNtp" class="sec">Jetzt synchronisieren</button><span id="ntpMsg" class="mut"></span></div>
+<div class="mut" style="font-size:.85rem">Leer gelassen fragt das Gerät das Standard-Gateway. Antwortet der eingestellte Server oder das Gateway nicht, nimmt es pool.ntp.org. Gespeichert wird mit „Speichern“ oben.</div></section>
 <section><h2>Gerät</h2><div class="row"><button id="bReboot" class="sec">Neu starten</button><span class="mut" style="font-size:.85rem">Der Verlauf der letzten Stunde liegt nur im RAM und geht beim Neustart verloren.</span></div></section></div>
 </main>
 <script>
@@ -110,6 +114,10 @@ const KEY=['Energy','Power','Volume flow','Flow temperature','Return temperature
 const COUNTERS=['Energy','Volume','Mass','Operating time','On time','HCA units'];
 const id8=v=>String(v).padStart(8,'0');
 
+const NSRC={gateway:'Gateway',fallback:'Ausweichserver',custom:'eingestellt'};
+function ntpText(n){if(!n)return '–';if(!n.synced)return n.error?'keine Antwort ('+n.error+')':'wartet auf erste Antwort';
+ let s=n.server+' ('+NSRC[n.source]+'), Stratum '+n.stratum+', Abweichung '+n.offsetMs+' ms';if(status.time)s+=', vor '+dur(Math.max(0,status.time-n.lastSync));
+ if(n.error)s+=' – vorher erfolglos: '+n.error;return s}
 // ---- tabs
 function showTab(t){if(!$('t-'+t))t='overview';document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('act',e.id=='t-'+t));
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll()}
@@ -121,6 +129,7 @@ async function loadStatus(){try{status=await api('status');
  $('sBus').textContent=status.overload?'ÜBERLAST':(status.scanning?'Scan läuft':status.polling?'Abfrage läuft':'ok');$('sBus').className=status.overload?'err':'';
  $('sNext').textContent=status.polling?'läuft':dur(status.nextPoll);$('iVer').textContent=status.version;$('iUp').textContent=dur(status.uptime);
  $('iTime').textContent=status.time?new Date(status.time*1000).toLocaleString('de-DE'):'nicht synchronisiert';
+ $('iNtp').textContent=ntpText(status.ntp);
  $('iMeters').textContent=status.meters;$('iInt').textContent=dur(status.interval);
  $('iOvl').textContent=status.overload?'aktiv – Bus überlastet oder Kurzschluss':'inaktiv (ok)';$('iOvl').className=status.overload?'err':'ok';
  if(status.seq!==lastSeq){lastSeq=status.seq;await loadReadings()}}catch(e){$('sBus').textContent='keine Verbindung';$('sBus').className='err'}}
@@ -192,7 +201,7 @@ addEventListener('resize',drawAll);
 $('bPoll').onclick=async()=>{await post('poll');$('pollMsg').textContent='Abfrage angestoßen …';setTimeout(()=>$('pollMsg').textContent='',4000)};
 
 // ---- settings
-function renderCfg(){if(document.activeElement!==$('interval'))$('interval').value=cfg.interval;
+function renderCfg(){if(document.activeElement!==$('interval'))$('interval').value=cfg.interval;if(document.activeElement!==$('ntp'))$('ntp').value=cfg.ntp||'';
 $('cfgMeters').innerHTML=cfg.meters.map((m,i)=>'<tr><td><input data-i="'+i+'" data-k="name" value="'+esc(m.name)+'"></td>'+
  '<td><input type="number" min="0" max="254" data-i="'+i+'" data-k="address" value="'+m.address+'"></td>'+
  '<td><select data-i="'+i+'" data-k="baud">'+[300,2400,9600].map(b=>'<option'+(b==m.baud?' selected':'')+'>'+b+'</option>').join('')+'</select></td>'+
@@ -203,6 +212,8 @@ function markDirty(m){$('cfgMsg').textContent=m||'Ungespeicherte Änderungen'}
 $('cfgMeters').addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(i===undefined)return;const k=t.dataset.k;cfg.meters[i][k]=k=='name'?t.value:Number(t.value);markDirty()});
 $('cfgMeters').addEventListener('click',e=>{const d=e.target.dataset.del;if(d===undefined)return;cfg.meters.splice(d,1);renderCfg();markDirty()});
 $('interval').addEventListener('input',e=>{cfg.interval=Number(e.target.value);markDirty()});
+$('ntp').addEventListener('input',e=>{cfg.ntp=e.target.value.trim();markDirty()});
+$('bNtp').onclick=async()=>{try{await post('ntp/sync');$('ntpMsg').textContent='Anfrage gesendet.';setTimeout(async()=>{await loadStatus();$('ntpMsg').textContent=ntpText(status.ntp)},3500)}catch(e){$('ntpMsg').textContent='Fehler: '+e.message}};
 $('bAdd').onclick=()=>{cfg.meters.push({name:'Zähler '+(cfg.meters.length+1),address:0,baud:2400});renderCfg();markDirty()};
 $('bSave').onclick=async()=>{try{cfg=await post('config',cfg);renderCfg();markDirty('Gespeichert, Abfrage gestartet.');open.clear();localStorage.setItem('open','[]');setTimeout(loadReadings,1500)}catch(e){markDirty('Fehler: '+e.message)}};
 $('bReboot').onclick=async()=>{if(!confirm('Gerät neu starten?'))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
