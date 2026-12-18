@@ -7,7 +7,6 @@
 namespace githubota {
 // Release assets of this repository; other http(s) URLs are allowed too (e.g. a LAN server),
 // HTTPS only with a certificate from one of the built-in root CAs (github_ca.h).
-static const char *const URL_PREFIX = "https://github.com/the78mole/M-Bus-Concentrator/releases/download/";
 // Starts the download in a background task. false + err when busy or the URL is not http(s).
 bool start(const String &url, String &err);
 bool running();

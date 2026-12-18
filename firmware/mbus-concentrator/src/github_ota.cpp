@@ -23,7 +23,7 @@ static void task(void *) {
     NetworkClientSecure tls;
     NetworkClient plain;
     tls.setCACert(GITHUB_ROOT_CAS);
-    tls.setTimeout(20);
+    tls.setTimeout(20000);  // ms in Arduino-ESP32 3.x (also the TLS connect timeout)
     NetworkClient &client = g_url.startsWith("https://") ? (NetworkClient &)tls : plain;
     HTTPUpdate updater(20000);
     updater.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
