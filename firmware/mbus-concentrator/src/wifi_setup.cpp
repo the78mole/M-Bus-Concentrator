@@ -17,6 +17,7 @@ static String g_ssid, g_pass;
 static bool mdnsStarted = false;
 static uint32_t lastAttempt = 0;
 static const uint32_t RETRY_MS = 20000;
+static const wifi_power_t TX_POWER = WIFI_POWER_8_5dBm;
 
 struct ApInfo {
   String bssid;
@@ -98,6 +99,10 @@ void begin(const char *hostname) {
   // Modem sleep makes the station miss frames on some APs (web server reachable by ping,
   // but HTTP answers stall). We run from USB/mains, so keep the radio awake.
   WiFi.setSleep(false);
+  // Full 20 dBm overdrives the link on this board: at 3 m from a UniFi U6-Pro the AP rated
+  // the "AP/client signal balance" poor, fell back to 1 Mbps towards the ESP, and replies
+  // from the ESP stalled (headers arrived, bodies not). Reduced power is plenty indoors.
+  WiFi.setTxPower(TX_POWER);
   // Default is a fast scan that joins the first AP with a matching SSID (lowest channel).
   // Used for auto-reconnects; our own connects pick the BSSID explicitly (connectStrongest).
   WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
@@ -140,7 +145,10 @@ void begin(const char *hostname) {
     if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
       Serial.printf("wifi: disconnected, reason %u\n", (unsigned)info.wifi_sta_disconnected.reason);
     else if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED)
-      Serial.printf("wifi: associated, channel %u\n", (unsigned)info.wifi_sta_connected.channel);
+      Serial.printf("wifi: associated, channel %u, tx power %.1f dBm\n", (unsigned)info.wifi_sta_connected.channel,
+                    WiFi.getTxPower() / 4.0);
+    else if (event == ARDUINO_EVENT_WIFI_STA_START)
+      WiFi.setTxPower(TX_POWER);
     else if (event == ARDUINO_EVENT_WIFI_STA_LOST_IP)
       Serial.println("wifi: lost IP");
   });

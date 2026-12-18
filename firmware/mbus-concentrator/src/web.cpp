@@ -105,6 +105,7 @@ static void handleInfo() {
   d["rssi"] = WiFi.RSSI();
   d["bssid"] = WiFi.BSSIDstr();
   d["channel"] = WiFi.channel();
+  d["txPower"] = WiFi.getTxPower() / 4.0;  // dBm
   d["mac"] = WiFi.macAddress();
   d["version"] = FW_VERSION;
   d["authEnabled"] = auth::enabled();
