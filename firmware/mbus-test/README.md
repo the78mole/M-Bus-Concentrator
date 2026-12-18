@@ -24,6 +24,7 @@ pio device monitor
 | `n <addr>` | SND_NKE to a primary address, expects `E5` |
 | `r <addr>` | REQ_UD2, dumps the response and checks the checksum |
 | `s` | Scan primary addresses 0..250 |
+| `x` | Swap TX/RX pins (GPIO12 <-> GPIO13) in case the module labels are host-side |
 | `o` | Show the OVERLOAD input level |
 
 The RGB LED is green in UART idle, blue while the pattern runs, yellow when TX

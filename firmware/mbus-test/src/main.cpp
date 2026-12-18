@@ -10,8 +10,9 @@
 
 #include <Arduino.h>
 
-static const int PIN_TX = 12;
-static const int PIN_RX = 13;
+// Default per schematic; "x" swaps them at runtime (module labels may be host-side).
+static int PIN_TX = 12;
+static int PIN_RX = 13;
 static const int PIN_OVERLOAD = 14;
 static const int PIN_LED = 18;
 
@@ -29,16 +30,18 @@ static void startUart() {
   Serial1.end();
   Serial1.begin(baud, SERIAL_8E1, PIN_RX, PIN_TX);
   txMode = TxMode::Uart;
-  Serial.printf("UART1 on: %lu baud 8E1, TX idle = HIGH (mark)\n", (unsigned long)baud);
+  Serial.printf("UART1 on: %lu baud 8E1, TX=GPIO%d RX=GPIO%d, TX idle = HIGH (mark)\n",
+                (unsigned long)baud, PIN_TX, PIN_RX);
 }
 
 static void forceTx(bool high) {
   pattern = false;
   Serial1.end();
+  pinMode(PIN_RX, INPUT_PULLUP);
   pinMode(PIN_TX, OUTPUT);
   digitalWrite(PIN_TX, high ? HIGH : LOW);
   txMode = high ? TxMode::ForceHigh : TxMode::ForceLow;
-  Serial.printf("TX forced %s -> bus should be at %s level\n", high ? "HIGH" : "LOW",
+  Serial.printf("TX (GPIO%d) forced %s -> bus should be at %s level\n", PIN_TX, high ? "HIGH" : "LOW",
                 high ? "MARK (~30 V idle)" : "SPACE (~12 V below mark)");
 }
 
@@ -53,6 +56,7 @@ static void printHelp() {
   Serial.println("  n <addr>   send SND_NKE to primary address (0..250, 254 = broadcast)");
   Serial.println("  r <addr>   send REQ_UD2 and dump the answer");
   Serial.println("  s          scan primary addresses 0..250 with SND_NKE");
+  Serial.println("  x          swap TX/RX pins (GPIO12 <-> GPIO13)");
   Serial.println("  o          show OVERLOAD input level");
   Serial.println("  ?          this help");
   Serial.println("LED: green = UART idle, blue = pattern, yellow = TX forced, red = OVERLOAD changed to active");
@@ -155,6 +159,16 @@ static void handle(String cmd) {
       for (int a = 0; a <= 250; a++) cmdNke(a, false);
       Serial.println("scan done");
       break;
+    case 'x': {
+      bool wasForced = txMode != TxMode::Uart;
+      bool wasHigh = txMode == TxMode::ForceHigh;
+      Serial1.end();
+      pinMode(PIN_TX, INPUT_PULLUP);
+      int t = PIN_TX; PIN_TX = PIN_RX; PIN_RX = t;
+      Serial.printf("swapped: TX=GPIO%d RX=GPIO%d\n", PIN_TX, PIN_RX);
+      if (wasForced) forceTx(wasHigh); else startUart();
+      break;
+    }
     case 'o':
       Serial.printf("OVERLOAD = %s\n", digitalRead(PIN_OVERLOAD) ? "HIGH" : "LOW");
       break;
