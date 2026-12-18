@@ -10,7 +10,6 @@ A PDF plot of the schematic is in [`kicad/m-bus-concentrator.pdf`](kicad/m-bus-c
 | U1 | Olimex ESP32-S2-DevKit-Lipo Rev.B | ESP32-S2-WROVER, USB, LiPo charger, RGB LED. Symbol pins 1–21 = EXT1.1–21, 22–42 = EXT2.1–21 |
 | U2 | TTL-to-M-Bus master module | 6-pin TTL header (TTLVCC, OVERLOAD, TXD, RXD, GND, VIN), 2 pads M-Bus |
 | J1 | 2-pin screw terminal 5.08 mm | M-Bus line (polarity-free) |
-| J2 | 2-pin screw terminal 5.08 mm | Supply for the module (VIN) |
 
 Project symbol library: `kicad/m-bus-concentrator.kicad_sym` (nickname `mbus`).
 The two modules have no footprints yet; they are needed only once a carrier PCB is drawn.
@@ -22,11 +21,11 @@ All connections are drawn as direct wires in the schematic (no net labels).
 | ESP32-S2-DevKit-Lipo | M-Bus module | Other |
 |---|---|---|
 | EXT1.21 3V3 | TTLVCC | |
-| EXT1.1 GND | GND | J2.1 |
+| EXT1.1 GND | GND | |
 | EXT1.8 GPIO12 (UART TX) | RXD | |
 | EXT1.7 GPIO13 (UART RX) | TXD | |
 | EXT1.6 GPIO14 (input) | OVERLOAD | |
-| | VIN | J2.2 (12–24 V) |
+| EXT1.2 +5V | VIN | |
 | | MBUS1 / MBUS2 | J1.1 / J1.2 |
 
 EXT2.21 (GND) is connected to EXT1.1 on the DevKit itself and is left open in the schematic.
@@ -51,5 +50,5 @@ GPIO12–14 are adjacent on EXT1, so the three signal wires stay together.
 
 * The header pinout was read from the board silkscreen (photo); compare with the Olimex schematic before soldering.
 * The direction of the module's TXD/RXD labels is not documented. If no data arrives, swap TX/RX in firmware (ESP32-S2 GPIO matrix), no rework needed.
-* The module generates the bus voltage from VIN. Check the dealer's input range (often 12–24 V) before choosing a supply.
+* VIN from the DevKit's +5V (USB) gives about 27 V bus idle voltage (measured without meters). Check it under load with several meters; in LiPo-only operation the +5V pin may not be powered.
 * OVERLOAD output type is unknown; enable the internal pull-up on GPIO14 if it is open-collector.
