@@ -79,7 +79,7 @@ static void doScan() {
       if (mbus::readMeter(a, baud, t, err)) {
         r.detailed = true;
         r.id = t.id;
-        r.manufacturer = t.manufacturer;
+        r.manufacturer = t.manufacturer.c_str();
         r.medium = t.medium;
         r.version = t.version;
       }

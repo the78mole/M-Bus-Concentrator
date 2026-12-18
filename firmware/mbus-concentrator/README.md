@@ -15,7 +15,7 @@ flowchart LR
     subgraph ESP32-S2
         WEB[web.cpp<br/>WebServer + UI] -- REST/JSON --> APP[app.cpp<br/>state, scan, polling]
         APP -- config --> NVS[(NVS<br/>Preferences)]
-        APP --> MBUS[mbus.cpp<br/>frames + decoder]
+        APP --> MBUS[mbus.cpp<br/>UART I/O] --> PROTO[lib/mbus_proto<br/>frames + decoder]
         WIFI[wifi_setup.cpp<br/>.env / NVS / Improv]
     end
     Browser -- HTTP --> WEB
@@ -70,6 +70,27 @@ cd firmware/mbus-concentrator
 cp .env.example .env   # edit
 pio run -e dev -t upload
 pio device monitor
+```
+
+## Tests
+
+The M-Bus decoder lives in [`lib/mbus_proto`](lib/mbus_proto) as plain C++17
+without Arduino dependencies. Its unit tests run on the host:
+
+```sh
+pio test -e native
+```
+
+They use telegrams recorded from a Zenner zelsius (four-telegram readout incl.
+24 monthly values) plus synthetic records for BCD, real32, LVAR text, VIF
+extension tables (e.g. Landis+Gyr MWh), storage/tariff decoding and broken
+frames. CI ([`.github/workflows/firmware.yml`](../../.github/workflows/firmware.yml))
+runs the tests and builds the `dev` and `release` firmware on every push and PR.
+
+```mermaid
+flowchart LR
+    T[test/test_mbus_proto] --> P[lib/mbus_proto<br/>frames + decoder]
+    S[src/mbus.cpp<br/>UART I/O] --> P
 ```
 
 ## Web UI and REST API

@@ -1,0 +1,56 @@
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  pull_request:
+    paths: ["firmware/**", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: firmware/mbus-concentrator
+
+jobs:
+  test:
+    name: Unit tests (native)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-native-${{ hashFiles('firmware/mbus-concentrator/platformio.ini') }}
+      - run: pip install "platformio>=6.2.0"
+      - run: pio test -e native -v
+
+  build:
+    name: Build ${{ matrix.env }}
+    runs-on: ubuntu-latest
+    needs: test
+    strategy:
+      matrix:
+        env: [dev, release]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-esp32-${{ hashFiles('firmware/mbus-concentrator/platformio.ini') }}
+      - run: pip install "platformio>=6.2.0"
+      - run: pio run -e ${{ matrix.env }}
+      - uses: actions/upload-artifact@v4
+        if: matrix.env == 'release'
+        with:
+          name: mbus-concentrator-release
+          path: |
+            firmware/mbus-concentrator/.pio/build/release/firmware.bin
+            firmware/mbus-concentrator/.pio/build/release/bootloader.bin
+            firmware/mbus-concentrator/.pio/build/release/partitions.bin
