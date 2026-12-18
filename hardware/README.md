@@ -17,15 +17,19 @@ The two modules have no footprints yet; they are needed only once a carrier PCB 
 
 ## Wiring
 
-| ESP32-S2-DevKit-Lipo | Net | M-Bus module |
-|---|---|---|
-| EXT1.21 3V3 | +3V3 | TTLVCC |
-| EXT1.1 / EXT2.21 GND | GND | GND |
-| EXT1.8 GPIO12 (UART TX) | MBUS_TX | RXD |
-| EXT1.7 GPIO13 (UART RX) | MBUS_RX | TXD |
-| EXT1.6 GPIO14 (input) | MBUS_OVERLOAD | OVERLOAD |
-| – | VIN (from J2) | VIN |
+All connections are drawn as direct wires in the schematic (no net labels).
 
+| ESP32-S2-DevKit-Lipo | M-Bus module | Other |
+|---|---|---|
+| EXT1.21 3V3 | TTLVCC | |
+| EXT1.1 GND | GND | J2.1 |
+| EXT1.8 GPIO12 (UART TX) | RXD | |
+| EXT1.7 GPIO13 (UART RX) | TXD | |
+| EXT1.6 GPIO14 (input) | OVERLOAD | |
+| | VIN | J2.2 (12–24 V) |
+| | MBUS1 / MBUS2 | J1.1 / J1.2 |
+
+EXT2.21 (GND) is connected to EXT1.1 on the DevKit itself and is left open in the schematic.
 TTLVCC is fed from 3V3 so the module's logic levels match the ESP32-S2.
 The DevKit itself is powered via USB or LiPo.
 
