@@ -306,13 +306,18 @@ static void doPoll() {
   polling = false;
 }
 
-static volatile bool g_paused = false;
-void setPaused(bool paused) { g_paused = paused; }
+static void (*volatile g_job)() = nullptr;
+bool runInWorker(void (*fn)()) {
+  if (g_job) return false;
+  g_job = fn;
+  return true;
+}
 
 static void worker(void *) {
   for (;;) {
-    if (g_paused) {
-      vTaskDelay(pdMS_TO_TICKS(200));
+    if (g_job) {
+      g_job();
+      g_job = nullptr;
       continue;
     }
     if (setAddrRequested) {

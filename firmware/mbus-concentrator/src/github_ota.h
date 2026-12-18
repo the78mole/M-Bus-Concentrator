@@ -7,7 +7,8 @@
 namespace githubota {
 // Release assets of this repository; other http(s) URLs are allowed too (e.g. a LAN server),
 // HTTPS only with a certificate from one of the built-in root CAs (github_ca.h).
-// Starts the download in a background task. false + err when busy or the URL is not http(s).
+// Runs in the M-Bus worker task (bus paused) after the current bus job.
+// Queues the download. false + err when busy or the URL is not http(s).
 bool start(const String &url, String &err);
 bool running();
 void statusJson(JsonObject out);

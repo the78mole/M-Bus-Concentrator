@@ -47,8 +47,10 @@ String scanJson();
 
 // polling
 void requestPoll();
-// Holds the bus worker (no polls, scans) while e.g. a TLS download needs the RAM.
-void setPaused(bool paused);
+// Runs fn once in the M-Bus worker task in place of the next bus job, so the bus stays
+// idle meanwhile. Reuses the worker's stack: without PSRAM a second large task stack
+// would eat the heap a TLS handshake needs. false if a job is already queued.
+bool runInWorker(void (*fn)());
 size_t meterCount();
 // One meter of /api/readings (decoded on demand from the stored raw frames).
 bool readingJson(size_t index, JsonDocument &doc);
