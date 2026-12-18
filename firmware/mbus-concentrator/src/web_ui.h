@@ -146,8 +146,22 @@ async function loadInfo(){try{const i=await api('info');$('sWifi').textContent=i
 
 // ---- meters
 async function loadReadings(){try{readingsList=await api('readings')}catch(e){return}
- await Promise.all(readingsList.filter(m=>open.has(m.index)).map(m=>loadHist(m.index)));renderMeters()}
-async function loadHist(i){try{hist[i]=await api('history?meter='+i)}catch(e){}}
+ readingsList.forEach(collect);saveStore();buildHist();renderMeters()}
+// ---- history: collected in the browser (the ESP only keeps the latest reading), last hour, kept in localStorage
+const HIST_MS=3600e3,mkey=m=>m.secondary||(m.address+'@'+m.baud);
+let store={};try{store=JSON.parse(localStorage.getItem('hist')||'{}')}catch(e){}
+const live=r=>typeof r.value=='number'&&!r.storage&&!r.function&&!r.tariff&&!r.subunit&&!COUNTERS.includes(r.name);
+function collect(m){if(m.ok!==true||!m.records)return;const ts=m.time?m.time*1000:Date.now()-(m.age||0)*1000;
+ const h=store[mkey(m)]||(store[mkey(m)]={series:[],s:[]});if(h.s.length&&Math.abs(h.s[h.s.length-1].ts-ts)<2000)return;
+ const v=h.series.map(()=>null);
+ m.records.filter(live).forEach(r=>{let k=h.series.findIndex(s=>s.name==r.name&&s.unit==(r.unit||''));
+  if(k<0){k=h.series.push({name:r.name,unit:r.unit||''})-1;v.push(null)}if(v[k]==null)v[k]=r.value});
+ h.s.push({ts,v})}
+function saveStore(){const lim=Date.now()-HIST_MS;for(const k in store){store[k].s=store[k].s.filter(x=>x.ts>=lim);if(!store[k].s.length)delete store[k]}
+ try{localStorage.setItem('hist',JSON.stringify(store))}catch(e){}}
+function buildHist(){const now=Date.now();for(const k in hist)delete hist[k];
+ readingsList.forEach(m=>{const h=store[mkey(m)];if(!h||!h.s.length)return;
+  hist[m.index]={series:h.series.map((s,q)=>({name:s.name,unit:s.unit,v:h.s.map(x=>x.v[q]??null)})),t:h.s.map(x=>Math.max(0,(now-x.ts)/1000))}})}
 function cur(m,name){return (m.records||[]).find(r=>r.name==name&&!r.storage&&!r.function&&!r.tariff&&!r.subunit&&r.value!==undefined)}
 function renderMeters(){const el=$('meters');
  if(!readingsList.length){el.className='mut';el.innerHTML='Noch keine Zähler ausgewählt. Unter <a href="#settings">Einstellungen</a> den Bus scannen und Zähler übernehmen.';return}
@@ -164,13 +178,13 @@ function renderMeters(){const el=$('meters');
    const cnt=(m.records||[]).filter(r=>COUNTERS.includes(r.name)&&!r.storage&&!r.function&&!r.tariff&&!r.subunit&&r.value!==undefined);
    if(cnt.length)h+='<div class="tiles">'+cnt.map(r=>'<div class="tile"><span>'+esc(nm(r.name))+'</span><b>'+fmt(r.value)+'</b> '+esc(r.unit||'')+'</div>').join('')+'</div>';
    if(hs&&hs.series.length){h+='<div class="charts">'+chartGroups(hs).map((g,gi)=>'<div class="ch"><h4><div>'+esc(g.title)+(g.ks.length>1?g.ks.map((k,j)=>'<span class="lg"><i style="background:var('+COL[j]+')"></i>'+esc(nm(hs.series[k].name))+'</span>').join(''):'')+'</div><span>'+esc(hs.series[g.ks[0]].unit)+'</span></h4><canvas data-i="'+m.index+'" data-g="'+gi+'" role="img" aria-label="Verlauf '+esc(g.title)+'"></canvas><div class="tip"></div></div>').join('')+'</div>'}
-   else h+='<div class="mut" style="margin-top:.6rem">Noch kein Verlauf. Die veränderlichen Werte der letzten Stunde werden ab jetzt bei jeder Abfrage gesammelt.</div>';
+   else h+='<div class="mut" style="margin-top:.6rem">Noch kein Verlauf. Der Browser sammelt die veränderlichen Werte der letzten Stunde, solange diese Seite geöffnet ist.</div>';
    if(m.records){h+='<details><summary>Alle Werte ('+m.records.length+')</summary><table><thead><tr><th>Wert</th><th class="num">Messwert</th><th>Einheit</th><th>Speicher</th></tr></thead><tbody>'+
     m.records.map(r=>'<tr><td>'+FN[r.function||0]+esc(nm(r.name))+(r.tariff?' T'+r.tariff:'')+'</td><td class="num">'+(r.value!==undefined?fmt(r.value):esc(r.text))+'</td><td>'+esc(r.unit||'')+'</td><td class="mut">'+(r.storage||'aktuell')+'</td></tr>').join('')+
     '</tbody></table></details><details><summary>Rohdaten ('+m.frames+' Telegramm'+(m.frames>1?'e':'')+')</summary><pre style="white-space:pre-wrap"><code>'+esc(m.raw)+'</code></pre></details>'}}
   return h+'</div></div>'}).join('');drawAll()}
 $('meters').addEventListener('click',async e=>{const ph=e.target.closest('.ph');if(!ph)return;const i=Number(ph.parentNode.dataset.i);
- if(open.has(i))open.delete(i);else{open.add(i);await loadHist(i)}localStorage.setItem('open',JSON.stringify([...open]));renderMeters()});
+ if(open.has(i))open.delete(i);else open.add(i);localStorage.setItem('open',JSON.stringify([...open]));renderMeters()});
 
 // ---- charts: fixed 60 min window; flow + return temperature share one chart (same unit)
 const COL=['--series','--series2'];

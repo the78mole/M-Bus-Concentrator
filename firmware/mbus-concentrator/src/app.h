@@ -51,7 +51,6 @@ size_t meterCount();
 // One meter of /api/readings (decoded on demand from the stored raw frames).
 bool readingJson(size_t index, JsonDocument &doc);
 String statusJson();
-String historyJson(size_t meterIndex);  // last hour of current values
 
 bool overload();
 }  // namespace app

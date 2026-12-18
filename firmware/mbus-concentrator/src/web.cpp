@@ -115,7 +115,6 @@ void begin() {
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/readings", HTTP_GET, handleReadings);
-  server.on("/api/history", HTTP_GET, [] { sendJson(app::historyJson(server.arg("meter").toInt())); });
   server.on("/api/ntp/sync", HTTP_POST, [] { ntpclient::requestSync(); sendJson("{\"ok\":true}"); });
   server.on("/api/poll", HTTP_POST, [] { app::requestPoll(); sendJson("{\"ok\":true}"); });
   server.on("/api/scan", HTTP_GET, [] { sendJson(app::scanJson()); });

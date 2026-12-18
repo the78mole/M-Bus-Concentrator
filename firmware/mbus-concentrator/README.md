@@ -128,11 +128,12 @@ The web UI has three tabs:
   plus all records and the raw telegrams. The bus scan sits below.
 * **Einstellungen**: polling interval, meter list, NTP server, reboot
 
-The device keeps the current (storage 0) variable values (temperatures, power,
-flow, ...; not the monotonic counters like energy or volume) of the last hour per
-meter in RAM, at most one sample per 30 s (120 samples, ~6 kB per meter; the board
-has no PSRAM).
-The history is lost on reboot.
+The device keeps only the latest reading per meter (raw frames, decoded per
+request; the board has no PSRAM). The charts are collected in the browser: on
+every poll the page stores the current (storage 0) variable values
+(temperatures, power, flow, ...; not the monotonic counters like energy or
+volume) of each meter, keeps the last hour and persists it in `localStorage`.
+Values are only collected while the page is open.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -140,7 +141,6 @@ The history is lost on reboot.
 | GET | `/api/status` | uptime, overload, scan/poll state, seconds until next poll, time and NTP state |
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
-| GET | `/api/history?meter=<i>` | last hour of current values: `{"series":[{"name","unit","v":[…]}],"t":[seconds ago…]}` |
 | POST | `/api/poll` | poll all meters now |
 | POST | `/api/ntp/sync` | sync the clock now |
 | GET/POST | `/api/scan` | scan state / start scan `{"from":0,"to":250,"bauds":[2400]}` or secondary scan `{"mode":"secondary","baud":2400}` |
