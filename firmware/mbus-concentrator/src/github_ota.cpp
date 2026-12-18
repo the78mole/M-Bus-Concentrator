@@ -22,10 +22,10 @@ struct HostCa {
 static const HostCa HOST_CAS[] = {
     {"github.com", CAS_GITHUB},
     {"api.github.com", CAS_GITHUB},
-    {".githubusercontent.com", CA_ISRG_X1 CA_ISRG_X2 CA_DIGICERT_G2},
+    {".githubusercontent.com", CA_ISRG_YR CA_ISRG_X1 CA_DIGICERT_G2},
 };
 static const char ALL_CAS[] = CA_SECTIGO_E46 CA_SECTIGO_R46 CA_USERTRUST_ECC CA_USERTRUST_RSA CA_DIGICERT_G2
-    CA_ISRG_X1 CA_ISRG_X2;
+    CA_ISRG_YR CA_ISRG_X1 CA_ISRG_X2;
 static const int MAX_REDIRECTS = 5;
 
 static String hostOf(const String &url) {
