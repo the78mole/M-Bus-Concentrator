@@ -135,6 +135,13 @@ every poll the page stores the current (storage 0) variable values
 volume) of each meter, keeps the last hour and persists it in `localStorage`.
 Values are only collected while the page is open.
 
+### Languages
+
+The web UI is German and English. It follows the browser language when it is one
+of these and falls back to English; *Einstellungen → Gerät → Sprache* overrides it
+per browser. All texts live in the table `L` in `src/web_ui.h` (static elements
+carry `data-t`/`data-th`/`data-tp` keys); another language is one more entry there.
+
 ### Firmware update (OTA) and flash layout
 
 `partitions.csv` (4 MB): two OTA app slots of 1.75 MB, `nvs` (WiFi, system,

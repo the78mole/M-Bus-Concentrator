@@ -3,7 +3,7 @@
 #include <Arduino.h>
 
 static const char INDEX_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>M-Bus Concentrator</title>
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--fg:#191919;--mut:#666;--acc:#257de0;--series:#257de0;--series2:#f47230;--ok:#008a17;--err:#d03b3b;--bd:#e3e6ea;--grid:#eceef1}
@@ -46,96 +46,186 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 .tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:.25rem .5rem;font-size:.8rem;box-shadow:0 2px 8px #0002;white-space:nowrap;display:none}
 </style></head><body>
 <header><div class="top"><h1>M-Bus Concentrator</h1>
-<span class="pill">Bus: <b id="sBus">–</b></span>
-<span class="pill">Nächste Abfrage: <b id="sNext">–</b></span>
-<span class="pill">WLAN: <b id="sWifi">–</b></span></div>
-<nav><button data-tab="overview">Übersicht</button><button data-tab="bus">Bus-Teilnehmer</button><button data-tab="settings">Einstellungen</button></nav></header>
+<span class="pill"><span data-t="hBus"></span> <b id="sBus">–</b></span>
+<span class="pill"><span data-t="hNext"></span> <b id="sNext">–</b></span>
+<span class="pill"><span data-t="hWifi"></span> <b id="sWifi">–</b></span></div>
+<nav><button data-tab="overview" data-t="tabOverview"></button><button data-tab="bus" data-t="tabBus"></button><button data-tab="settings" data-t="tabSettings"></button></nav></header>
 <main>
 <div class="tab" id="t-overview"><div class="cards">
-<section><h2>Hardware</h2><table class="kv"><tbody>
-<tr><td>Controller-Board</td><td>Olimex ESP32-S2-DevKit-Lipo Rev. B</td></tr>
+<section><h2 data-t="hw"></h2><table class="kv"><tbody>
+<tr><td data-t="hwBoard"></td><td>Olimex ESP32-S2-DevKit-Lipo Rev. B</td></tr>
 <tr><td>Chip</td><td id="iChip">–</td></tr>
-<tr><td>Flash / Firmware</td><td id="iFlash">–</td></tr>
-<tr><td>RAM (frei)</td><td id="iRam">–</td></tr>
+<tr><td data-t="hwFlash"></td><td id="iFlash">–</td></tr>
+<tr><td data-t="hwRam"></td><td id="iRam">–</td></tr>
 <tr><td>NVS</td><td id="iNvs">–</td></tr>
-<tr><td>M-Bus-Master</td><td>TTL-zu-M-Bus-Modul, ca. 27 V Ruhepegel, VIN aus 5 V (USB)</td></tr>
+<tr><td data-t="hwMaster"></td><td data-t="hwMasterV"></td></tr>
 <tr><td>UART</td><td>GPIO12 TX → TXD, GPIO13 RX ← RXD, 8E1</td></tr>
 <tr><td>OVERLOAD (GPIO14)</td><td id="iOvl">–</td></tr>
-<tr><td>Status-LED (GPIO18)</td><td>grün = ok, gelb = kein WLAN, rot = Überlast, blau flackernd = Verkehr auf dem M-Bus</td></tr>
+<tr><td data-t="hwLed"></td><td data-t="hwLedV"></td></tr>
 </tbody></table></section>
-<section><h2>Netzwerk</h2><table class="kv"><tbody>
-<tr><td>SSID</td><td id="iSsid">–</td></tr><tr><td>Signal</td><td id="iRssi">–</td></tr><tr><td>Access Point</td><td id="iAp">–</td></tr>
-<tr><td>IP-Adresse</td><td id="iIp">–</td></tr><tr><td>Hostname</td><td id="iHost">–</td></tr>
+<section><h2 data-t="net"></h2><table class="kv"><tbody>
+<tr><td>SSID</td><td id="iSsid">–</td></tr><tr><td data-t="signal"></td><td id="iRssi">–</td></tr><tr><td>Access Point</td><td id="iAp">–</td></tr>
+<tr><td data-t="ipAddr"></td><td id="iIp">–</td></tr><tr><td>Hostname</td><td id="iHost">–</td></tr>
 <tr><td>MAC</td><td id="iMac">–</td></tr></tbody></table>
-<h3>Access Points dieser SSID</h3><table><thead><tr><th>BSSID</th><th class="num">Kanal</th><th class="num">Signal</th></tr></thead><tbody id="aps"><tr><td colspan="3" class="mut">–</td></tr></tbody></table>
-<p><button id="bApScan" class="sec">Neu suchen</button> <button id="bApRe" class="sec">Stärksten AP wählen</button></p><p id="apMsg" class="mut"></p></section>
+<h3 data-t="apsHead"></h3><table><thead><tr><th>BSSID</th><th class="num" data-t="channel"></th><th class="num" data-t="signal"></th></tr></thead><tbody id="aps"><tr><td colspan="3" class="mut">–</td></tr></tbody></table>
+<p><button id="bApScan" class="sec" data-t="apScan"></button> <button id="bApRe" class="sec" data-t="apBest"></button></p><p id="apMsg" class="mut"></p></section>
 <section><h2>System</h2><table class="kv"><tbody>
 <tr><td>Firmware</td><td id="iVer">–</td></tr><tr><td>ESP-IDF</td><td id="iSdk">–</td></tr>
-<tr><td>Laufzeit</td><td id="iUp">–</td></tr><tr><td>Uhrzeit</td><td id="iTime">–</td></tr>
-<tr><td>Zeitserver</td><td id="iNtp">–</td></tr>
-<tr><td>Zähler konfiguriert</td><td id="iMeters">–</td></tr><tr><td>Abfrageintervall</td><td id="iInt">–</td></tr>
-<tr><td>Bus-Belegung</td><td id="iDuty">–</td></tr>
+<tr><td data-t="uptime"></td><td id="iUp">–</td></tr><tr><td data-t="clock"></td><td id="iTime">–</td></tr>
+<tr><td data-t="timeServer"></td><td id="iNtp">–</td></tr>
+<tr><td data-t="metersCfg"></td><td id="iMeters">–</td></tr><tr><td data-t="interval"></td><td id="iInt">–</td></tr>
+<tr><td data-t="busLoad"></td><td id="iDuty">–</td></tr>
 </tbody></table></section></div></div>
 
 <div class="tab" id="t-bus">
-<section><h2>Zähler</h2>
-<div class="row"><button id="bPoll">Jetzt abfragen</button><span id="pollMsg" class="mut"></span></div>
-<div id="meters" class="mut">Noch keine Zähler ausgewählt. Unter <a href="#settings">Einstellungen</a> den Bus scannen und Zähler übernehmen.</div></section>
+<section><h2 data-t="meters"></h2>
+<div class="row"><button id="bPoll" data-t="pollNow"></button><span id="pollMsg" class="mut"></span></div>
+<div id="meters" class="mut"></div></section>
 </div>
 
-<div class="tab" id="t-settings"><section><h2>Abfrage</h2>
-<div class="row">Abfrageintervall <input type="number" id="interval" min="10" step="10"> Sekunden</div>
-<table><thead><tr><th>Name</th><th>Adresse</th><th>Baud</th><th>Info</th><th></th></tr></thead><tbody id="cfgMeters"></tbody></table>
-<div class="row" style="margin-top:.8rem"><button id="bAdd" class="sec">Zähler manuell hinzufügen</button>
-<button id="bSave">Speichern</button><span id="cfgMsg" class="mut"></span></div></section>
-<section><h2>Bus-Scan</h2>
-<div class="row"><label><input type="radio" name="smode" value="primary" checked> Primäradressen</label>
-<label><input type="radio" name="smode" value="secondary"> Sekundäradressen</label></div>
-<div class="row"><span id="range">Adressen <input type="number" id="from" min="0" max="250" value="0"> bis
+<div class="tab" id="t-settings"><section><h2 data-t="polling"></h2>
+<div class="row"><span data-t="interval"></span> <input type="number" id="interval" min="10" step="10"> <span data-t="seconds"></span></div>
+<table><thead><tr><th>Name</th><th data-t="address"></th><th>Baud</th><th>Info</th><th></th></tr></thead><tbody id="cfgMeters"></tbody></table>
+<div class="row" style="margin-top:.8rem"><button id="bAdd" class="sec" data-t="addManual"></button>
+<button id="bSave" data-t="save"></button><span id="cfgMsg" class="mut"></span></div></section>
+<section><h2 data-t="busScan"></h2>
+<div class="row"><label><input type="radio" name="smode" value="primary" checked> <span data-t="primaryAddrs"></span></label>
+<label><input type="radio" name="smode" value="secondary"> <span data-t="secondaryAddrs"></span></label></div>
+<div class="row"><span id="range"><span data-t="addresses"></span> <input type="number" id="from" min="0" max="250" value="0"> <span data-t="to"></span>
 <input type="number" id="to" min="0" max="250" value="250"></span>
-Baudrate <label><input type="checkbox" class="bd" value="300"> 300</label>
+<span data-t="baudrate"></span> <label><input type="checkbox" class="bd" value="300"> 300</label>
 <label><input type="checkbox" class="bd" value="2400" checked> 2400</label>
 <label><input type="checkbox" class="bd" value="9600"> 9600</label>
-<button id="bScan">Scan starten</button><button id="bStop" class="sec" disabled>Stopp</button></div>
+<button id="bScan" data-t="scanStart"></button><button id="bStop" class="sec" disabled data-t="stop"></button></div>
 <div class="row"><div class="bar"><div id="prog"></div></div><span id="scanMsg" class="mut"></span></div>
 <table><thead id="foundHead"></thead><tbody id="found"></tbody></table>
 <p class="mut" style="font-size:.85rem" id="scanHint"></p></section>
-<section><h2>Uhrzeit</h2>
-<div class="row"><label><input type="checkbox" id="ntpGw"> Zuerst Default-Gateway fragen</label></div>
-<div class="row">NTP-Server <input id="ntp" placeholder="pool.ntp.org" style="width:14rem"> <button id="bNtp" class="sec">Jetzt synchronisieren</button><span id="ntpMsg" class="mut"></span></div>
-<div class="mut" style="font-size:.85rem">Mit Haken fragt das Gerät zuerst das Default-Gateway und nimmt den NTP-Server nur, wenn das Gateway nicht antwortet. Ohne Haken fragt es nur den NTP-Server. Gespeichert wird mit „Speichern“ oben.</div></section>
-<section><h2>Zugangsschutz</h2><p>Status: <b id="authState">–</b></p>
-<div class="row"><input type="password" id="pw1" placeholder="Neues Passwort" autocomplete="new-password"><input type="password" id="pw2" placeholder="Wiederholen" autocomplete="new-password">
-<button id="bPw">Passwort setzen</button><button id="bPwOff" class="sec">Schutz entfernen</button></div>
-<label style="display:block;margin-top:.6rem"><input type="checkbox" id="pubRead"> Status und Messwerte ohne Passwort lesbar (für Home Assistant o. Ä.)</label>
+<section><h2 data-t="time"></h2>
+<div class="row"><label><input type="checkbox" id="ntpGw"> <span data-t="ntpGw"></span></label></div>
+<div class="row"><span data-t="ntpServer"></span> <input id="ntp" placeholder="pool.ntp.org" style="width:14rem"> <button id="bNtp" class="sec" data-t="ntpSync"></button><span id="ntpMsg" class="mut"></span></div>
+<div class="mut" style="font-size:.85rem" data-t="ntpHint"></div></section>
+<section><h2 data-t="access"></h2><p><span data-t="state"></span> <b id="authState">–</b></p>
+<div class="row"><input type="password" id="pw1" data-tp="pwNew" autocomplete="new-password"><input type="password" id="pw2" data-tp="pwRepeat" autocomplete="new-password">
+<button id="bPw" data-t="pwSet"></button><button id="bPwOff" class="sec" data-t="pwOff"></button></div>
+<label style="display:block;margin-top:.6rem"><input type="checkbox" id="pubRead"> <span data-t="pubRead"></span></label>
 <p id="pwMsg" class="mut"></p>
-<div class="mut" style="font-size:.85rem">Benutzername „admin“. Das Gerät speichert nur einen gesalzenen Hash. Passwort vergessen: BOOT-Taste am Board 5 s gedrückt halten, dann ist der Schutz entfernt. Die Verbindung ist unverschlüsseltes HTTP, das Passwort ist im WLAN also mitlesbar.</div></section>
-<section><h2>Firmware-Update</h2><p>Laufende Firmware: <b id="otaVer">–</b></p>
-<div class="row"><input type="file" id="otaFile" accept=".bin"><button id="bOta">Hochladen und neu starten</button></div>
+<div class="mut" style="font-size:.85rem" data-t="pwHint"></div></section>
+<section><h2 data-t="otaHead"></h2><p><span data-t="otaRunning"></span> <b id="otaVer">–</b></p>
+<div class="row"><input type="file" id="otaFile" accept=".bin"><button id="bOta" data-t="otaGo"></button></div>
 <div class="row" style="margin-top:.6rem"><div class="bar"><div id="otaProg"></div></div><span id="otaMsg" class="mut"></span></div>
-<div class="mut" style="font-size:.85rem">Die Datei <code>firmware.bin</code> (aus <code>.pio/build/&lt;env&gt;/</code> bzw. dem Release) wird in den zweiten Firmware-Slot geschrieben. Erst wenn sie vollständig und gültig ist, startet das Gerät damit neu; sonst läuft die bisherige Firmware weiter. Die Konfiguration bleibt erhalten.</div></section>
-<section><h2>Gerät</h2><div class="row"><button id="bReboot" class="sec">Neu starten</button><span class="mut" style="font-size:.85rem">Der Verlauf der Diagramme liegt im Browser und bleibt beim Neustart erhalten.</span></div></section></div>
+<div class="mut" style="font-size:.85rem" data-th="otaHint"></div></section>
+<section><h2 data-t="device"></h2><div class="row"><span data-t="language"></span> <select id="lang"></select></div>
+<div class="row"><button id="bReboot" class="sec" data-t="reboot"></button><span class="mut" style="font-size:.85rem" data-t="rebootHint"></span></div></section></div>
 </main>
 <script>
 const $=id=>document.getElementById(id);let cfg={interval:900,meters:[]},status={},lastSeq=-1,readingsList=[];
+// ---- i18n: browser language if available, else English; choice kept in localStorage
+const L={
+de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht',tabBus:'Bus-Teilnehmer',tabSettings:'Einstellungen',
+ hw:'Hardware',hwBoard:'Controller-Board',hwFlash:'Flash / Firmware',hwRam:'RAM (frei)',hwMaster:'M-Bus-Master',hwMasterV:'TTL-zu-M-Bus-Modul, ca. 27 V Ruhepegel, VIN aus 5 V (USB)',
+ hwLed:'Status-LED (GPIO18)',hwLedV:'grün = ok, gelb = kein WLAN, rot = Überlast, blau flackernd = Verkehr auf dem M-Bus',
+ net:'Netzwerk',signal:'Signal',ipAddr:'IP-Adresse',apsHead:'Access Points dieser SSID',channel:'Kanal',apScan:'Neu suchen',apBest:'Stärksten AP wählen',
+ uptime:'Laufzeit',clock:'Uhrzeit',timeServer:'Zeitserver',metersCfg:'Zähler konfiguriert',interval:'Abfrageintervall',busLoad:'Bus-Belegung',
+ meters:'Zähler',pollNow:'Jetzt abfragen',polling:'Abfrage',seconds:'Sekunden',address:'Adresse',addManual:'Zähler manuell hinzufügen',save:'Speichern',
+ busScan:'Bus-Scan',primaryAddrs:'Primäradressen',secondaryAddrs:'Sekundäradressen',addresses:'Adressen',to:'bis',baudrate:'Baudrate',scanStart:'Scan starten',stop:'Stopp',
+ time:'Uhrzeit',ntpGw:'Zuerst Default-Gateway fragen',ntpServer:'NTP-Server',ntpSync:'Jetzt synchronisieren',
+ ntpHint:'Mit Haken fragt das Gerät zuerst das Default-Gateway und nimmt den NTP-Server nur, wenn das Gateway nicht antwortet. Ohne Haken fragt es nur den NTP-Server. Gespeichert wird mit „Speichern“ oben.',
+ access:'Zugangsschutz',state:'Status:',pwNew:'Neues Passwort',pwRepeat:'Wiederholen',pwSet:'Passwort setzen',pwOff:'Schutz entfernen',pubRead:'Status und Messwerte ohne Passwort lesbar (für Home Assistant o. Ä.)',
+ pwHint:'Benutzername „admin“. Das Gerät speichert nur einen gesalzenen Hash. Passwort vergessen: BOOT-Taste am Board 5 s gedrückt halten, dann ist der Schutz entfernt. Die Verbindung ist unverschlüsseltes HTTP, das Passwort ist im WLAN also mitlesbar.',
+ otaHead:'Firmware-Update',otaRunning:'Laufende Firmware:',otaGo:'Hochladen und neu starten',
+ otaHint:'Die Datei <code>firmware.bin</code> (aus <code>.pio/build/&lt;env&gt;/</code> bzw. dem Release) wird in den zweiten Firmware-Slot geschrieben. Erst wenn sie vollständig und gültig ist, startet das Gerät damit neu; sonst läuft die bisherige Firmware weiter. Die Konfiguration bleibt erhalten.',
+ device:'Gerät',language:'Sprache',langAuto:'Automatisch (Browser)',reboot:'Neu starten',rebootHint:'Der Verlauf der Diagramme liegt im Browser und bleibt beim Neustart erhalten.',
+ overload:'ÜBERLAST',scanRunning:'Scan läuft',pollRunning:'Abfrage läuft',running:'läuft',notSynced:'nicht synchronisiert',noConn:'keine Verbindung',
+ duty:'{0} % (Abfragelauf Ø {1} s, zuletzt {2} s, {3})',run1:'1 Lauf',runN:'{0} Läufe',noRun:'noch kein Abfragelauf',
+ ovlOn:'aktiv – Bus überlastet oder Kurzschluss',ovlOff:'inaktiv (ok)',free:'frei',of:'von',chanN:', Kanal {0}',
+ nvsEntries:' Einträge à 32 Byte',slot:' (Slot {0})',authOn:'Passwort gesetzt',authPub:', Status und Messwerte frei lesbar',authOff:'kein Passwort, Oberfläche offen',
+ connected:'verbunden',apSearching:'Suche läuft …',apNone:'keine gefunden',apLegend:' = verbunden, Stand: vor {0}',error:'Fehler: {0}',apReconnect:'Verbindet neu, die Seite ist einige Sekunden nicht erreichbar …',
+ ntpSrcGateway:'Default-Gateway',ntpSrcServer:'NTP-Server aus den Einstellungen',ntpNoAnswer:'keine Antwort ({0})',ntpWait:'wartet auf erste Antwort',
+ ntpStepped:', Uhr gestellt',ntpOffset:', Abweichung {0} ms',ago:'vor {0}',ntpGwFail:' – Gateway antwortete nicht: {0}',
+ noMeters:'Noch keine Zähler ausgewählt. Unter <a href="#settings">Einstellungen</a> den Bus scannen und Zähler übernehmen.',
+ sec:'Sek. {0}',adr:'Adr. {0}',errTitle:'Fehler',polling2:'Abfrage läuft …',notPolled:'noch nicht abgefragt',history:'Verlauf {0}',
+ noHist:'Noch kein Verlauf. Der Browser sammelt die veränderlichen Werte der letzten Stunde, solange diese Seite geöffnet ist.',
+ allValues:'Alle Werte ({0})',value:'Wert',reading:'Messwert',unit:'Einheit',storage:'Speicher',current:'aktuell',raw1:'Rohdaten (1 Telegramm)',rawN:'Rohdaten ({0} Telegramme)',
+ flowReturn:'Vor-/Rücklauf',noData:'keine Daten',now:'jetzt',pollTriggered:'Abfrage angestoßen …',bySecondary:'per Sekundäradresse',remove:'Entfernen',noCfgMeters:'Keine Zähler konfiguriert.',
+ unsaved:'Ungespeicherte Änderungen',sent:'Anfrage gesendet.',meterN:'Zähler {0}',savedPolling:'Gespeichert, Abfrage gestartet.',saved:'Gespeichert.',
+ pwShort:'Mindestens 6 Zeichen.',pwMismatch:'Die Eingaben stimmen nicht überein.',pwOffQ:'Passwortschutz entfernen?',otaPick:'Bitte zuerst eine .bin-Datei auswählen.',
+ otaProgress:'Übertrage … {0} %',otaDone:'Fertig, das Gerät startet neu …',connLost:'Verbindung abgebrochen.',rebootQ:'Gerät neu starten?',
+ hintPrimary:'Ein einzelner Zähler antwortet immer auf Adresse 254 (Broadcast). Bei mehreren Zählern am Bus braucht jeder eine eigene Primäradresse oder wird per Sekundäradresse abgefragt.',
+ hintSecondary:'Die Sekundärsuche grenzt die Ident-Nummern Ziffer für Ziffer ein (Wildcards). Mit „Setzen“ bekommt ein Zähler eine neue Primäradresse; das Gerät prüft sie danach mit einer Abfrage. Es wird die erste markierte Baudrate verwendet.',
+ secAddr:'Sekundäradresse',manufacturer:'Hersteller',medium:'Medium',primAddr:'Primäradresse',newAddr:'Neue Adresse',adopt:'Übernehmen',
+ searchMask:'Suche {0} ({1} Abfragen)',scanAt:'Adresse {0} @ {1} Bd ({2} %)',foundN:'{0} Zähler gefunden',set:'Setzen',
+ adoptSecT:'Abfrage per Sekundäradresse, unabhängig von der Primäradresse',adoptSec:'Sekundär',adoptPriT:'Abfrage per Primäradresse {0}',adoptPri:'Primär',noResults:'Keine Ergebnisse.',
+ range250:'0 bis 250',takenBy:'schon vergeben an {0}',setting:'wird gesetzt …',addrSet:'✓ Adresse {0} gesetzt',addr0:' (manche Zähler lehnen Adresse 0, den Werkszustand, ab)',
+ dupPrimary:'Primäradresse {0} ist mehrfach vergeben, erst mit „Setzen“ eindeutig machen.',already:'{0} ist schon konfiguriert.',alreadyAddr:'Adresse {0} ist schon konfiguriert.',
+ meter:'Zähler',adoptedSec:'Zähler per Sekundäradresse übernommen und gespeichert.',adoptedPri:'Zähler per Primäradresse {0} übernommen und gespeichert.'},
+en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'Meters',tabSettings:'Settings',
+ hw:'Hardware',hwBoard:'Controller board',hwFlash:'Flash / firmware',hwRam:'RAM (free)',hwMaster:'M-Bus master',hwMasterV:'TTL to M-Bus module, approx. 27 V idle level, VIN from 5 V (USB)',
+ hwLed:'Status LED (GPIO18)',hwLedV:'green = ok, yellow = no WiFi, red = overload, flickering blue = M-Bus traffic',
+ net:'Network',signal:'Signal',ipAddr:'IP address',apsHead:'Access points of this SSID',channel:'Channel',apScan:'Scan again',apBest:'Join strongest AP',
+ uptime:'Uptime',clock:'Time',timeServer:'Time server',metersCfg:'Meters configured',interval:'Polling interval',busLoad:'Bus load',
+ meters:'Meters',pollNow:'Poll now',polling:'Polling',seconds:'seconds',address:'Address',addManual:'Add meter manually',save:'Save',
+ busScan:'Bus scan',primaryAddrs:'Primary addresses',secondaryAddrs:'Secondary addresses',addresses:'Addresses',to:'to',baudrate:'Baud rate',scanStart:'Start scan',stop:'Stop',
+ time:'Time',ntpGw:'Ask the default gateway first',ntpServer:'NTP server',ntpSync:'Sync now',
+ ntpHint:'When ticked, the device asks the default gateway first and uses the NTP server only if the gateway does not answer. Otherwise it asks only the NTP server. Stored with “Save” above.',
+ access:'Access protection',state:'State:',pwNew:'New password',pwRepeat:'Repeat',pwSet:'Set password',pwOff:'Remove protection',pubRead:'Status and readings readable without password (for Home Assistant etc.)',
+ pwHint:'User name “admin”. The device stores only a salted hash. Forgot the password: hold the BOOT button on the board for 5 s to remove the protection. The connection is unencrypted HTTP, so the password can be sniffed on the WiFi.',
+ otaHead:'Firmware update',otaRunning:'Running firmware:',otaGo:'Upload and restart',
+ otaHint:'The file <code>firmware.bin</code> (from <code>.pio/build/&lt;env&gt;/</code> or the release) is written to the second firmware slot. The device only restarts with it once it is complete and valid; otherwise the current firmware keeps running. The configuration is kept.',
+ device:'Device',language:'Language',langAuto:'Automatic (browser)',reboot:'Restart',rebootHint:'The chart history lives in the browser and survives a restart.',
+ overload:'OVERLOAD',scanRunning:'scanning',pollRunning:'polling',running:'running',notSynced:'not synchronised',noConn:'no connection',
+ duty:'{0} % (poll run avg {1} s, last {2} s, {3})',run1:'1 run',runN:'{0} runs',noRun:'no poll run yet',
+ ovlOn:'active – bus overloaded or short circuit',ovlOff:'inactive (ok)',free:'free',of:'of',chanN:', channel {0}',
+ nvsEntries:' entries of 32 bytes',slot:' (slot {0})',authOn:'password set',authPub:', status and readings public',authOff:'no password, UI open',
+ connected:'connected',apSearching:'Scanning …',apNone:'none found',apLegend:' = connected, as of {0}',error:'Error: {0}',apReconnect:'Reconnecting, the page is unreachable for a few seconds …',
+ ntpSrcGateway:'default gateway',ntpSrcServer:'NTP server from the settings',ntpNoAnswer:'no answer ({0})',ntpWait:'waiting for the first answer',
+ ntpStepped:', clock set',ntpOffset:', offset {0} ms',ago:'{0} ago',ntpGwFail:' – gateway did not answer: {0}',
+ noMeters:'No meters selected yet. Scan the bus under <a href="#settings">Settings</a> and add meters.',
+ sec:'Sec. {0}',adr:'Addr. {0}',errTitle:'Error',polling2:'Polling …',notPolled:'not polled yet',history:'History {0}',
+ noHist:'No history yet. The browser collects the changing values of the last hour while this page is open.',
+ allValues:'All values ({0})',value:'Value',reading:'Reading',unit:'Unit',storage:'Storage',current:'current',raw1:'Raw data (1 telegram)',rawN:'Raw data ({0} telegrams)',
+ flowReturn:'Flow/return',noData:'no data',now:'now',pollTriggered:'Poll triggered …',bySecondary:'via secondary address',remove:'Remove',noCfgMeters:'No meters configured.',
+ unsaved:'Unsaved changes',sent:'Request sent.',meterN:'Meter {0}',savedPolling:'Saved, polling started.',saved:'Saved.',
+ pwShort:'At least 6 characters.',pwMismatch:'The entries do not match.',pwOffQ:'Remove password protection?',otaPick:'Please select a .bin file first.',
+ otaProgress:'Uploading … {0} %',otaDone:'Done, the device is restarting …',connLost:'Connection lost.',rebootQ:'Restart the device?',
+ hintPrimary:'A single meter always answers on address 254 (broadcast). With several meters on the bus each needs its own primary address or is read via its secondary address.',
+ hintSecondary:'The secondary search narrows down the identification numbers digit by digit (wildcards). “Set” gives a meter a new primary address; the device then verifies it with a read. The first ticked baud rate is used.',
+ secAddr:'Secondary address',manufacturer:'Manufacturer',medium:'Medium',primAddr:'Primary address',newAddr:'New address',adopt:'Add',
+ searchMask:'Searching {0} ({1} probes)',scanAt:'Address {0} @ {1} Bd ({2} %)',foundN:'{0} meter(s) found',set:'Set',
+ adoptSecT:'Read via secondary address, independent of the primary address',adoptSec:'Secondary',adoptPriT:'Read via primary address {0}',adoptPri:'Primary',noResults:'No results.',
+ range250:'0 to 250',takenBy:'already used by {0}',setting:'setting …',addrSet:'✓ address {0} set',addr0:' (some meters refuse address 0, the factory default)',
+ dupPrimary:'Primary address {0} is used more than once, make it unique with “Set” first.',already:'{0} is already configured.',alreadyAddr:'Address {0} is already configured.',
+ meter:'Meter',adoptedSec:'Meter added via secondary address and saved.',adoptedPri:'Meter added via primary address {0} and saved.'}};
+const LANG_NAMES={de:'Deutsch',en:'English'};
+function pickLang(){const s=localStorage.getItem('lang');if(L[s])return s;for(const l of navigator.languages||[navigator.language||'']){const b=l.slice(0,2).toLowerCase();if(L[b])return b}return 'en'}
+let lang=pickLang();
+const t=(k,...a)=>(L[lang][k]??L.en[k]??k).replace(/\{(\d)\}/g,(_,i)=>a[i]);
+const loc=()=>lang=='de'?'de-DE':'en-GB',n1=v=>v.toLocaleString(loc(),{maximumFractionDigits:1});
+// German names for the decoder's (English) record names and the medium codes
+const NAMES_L={de:{'Energy':'Energie','Volume':'Volumen','Power':'Leistung','Volume flow':'Durchfluss','Flow temperature':'Vorlauf','Return temperature':'Rücklauf','Temperature difference':'Temperaturdifferenz','Date':'Datum','Date/time':'Datum/Uhrzeit','Fabrication number':'Fabriknummer','Operating time':'Betriebsdauer','On time':'Einschaltdauer','Error flags':'Fehlerflags','Firmware version':'Firmware-Version','Software version':'Software-Version','Mass':'Masse','External temperature':'Außentemperatur','Pressure':'Druck','Averaging duration':'Mittelungsdauer','Actuality duration':'Aktualitätsdauer','Manufacturer specific':'Herstellerspezifisch','Mass flow':'Massenstrom'},
+ en:{'Flow temperature':'Flow','Return temperature':'Return'}};
+const MED_L={de:{0:'Sonstige',2:'Strom',3:'Gas',4:'Wärme (Rücklauf)',6:'Warmwasser',7:'Wasser',10:'Kälte (Rücklauf)',11:'Kälte (Vorlauf)',12:'Wärme (Vorlauf)',13:'Wärme/Kälte',22:'Kaltwasser'},
+ en:{0:'Other',2:'Electricity',3:'Gas',4:'Heat (outlet)',6:'Hot water',7:'Water',10:'Cooling (outlet)',11:'Cooling (inlet)',12:'Heat (inlet)',13:'Heat/cooling',22:'Cold water'}};
+const FN_L={de:['','Max ','Min ','Fehler '],en:['','Max ','Min ','Error ']};
+const nm=n=>NAMES_L[lang][n]||n,med=(c,fallback)=>MED_L[lang][c]||fallback;
+function applyI18n(){document.documentElement.lang=lang;
+ document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+ document.querySelectorAll('[data-th]').forEach(e=>e.innerHTML=t(e.dataset.th));
+ document.querySelectorAll('[data-tp]').forEach(e=>e.placeholder=t(e.dataset.tp));
+ const sel=localStorage.getItem('lang')||'';$('lang').innerHTML='<option value="">'+t('langAuto')+'</option>'+Object.keys(L).map(k=>'<option value="'+k+'"'+(k==sel?' selected':'')+'>'+LANG_NAMES[k]+'</option>').join('')}
 const hist={},open=new Set(JSON.parse(localStorage.getItem('open')||'[]'));
 const api=async(p,o)=>{const r=await fetch('/api/'+p,o);const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j};
 const post=(p,b)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):''});
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const dur=s=>s<90?Math.round(s)+' s':s<5400?Math.round(s/60)+' min':s<172800?(s/3600).toFixed(1)+' h':Math.round(s/86400)+' d';
-const fmt=v=>v==null?'–':v.toLocaleString('de-DE',{maximumFractionDigits:Math.abs(v)>=1000?1:3});
+const fmt=v=>v==null?'–':v.toLocaleString(loc(),{maximumFractionDigits:Math.abs(v)>=1000?1:3});
 const bytes=b=>b>=1048576?(b/1048576).toFixed(1)+' MB':Math.round(b/1024)+' kB';
-const MED={0:'Sonstige',2:'Strom',3:'Gas',4:'Wärme (Rücklauf)',6:'Warmwasser',7:'Wasser',10:'Kälte (Rücklauf)',11:'Kälte (Vorlauf)',12:'Wärme (Vorlauf)',13:'Wärme/Kälte',22:'Kaltwasser'};
-const NAMES={'Energy':'Energie','Volume':'Volumen','Power':'Leistung','Volume flow':'Durchfluss','Flow temperature':'Vorlauf','Return temperature':'Rücklauf','Temperature difference':'Temperaturdifferenz','Date':'Datum','Date/time':'Datum/Uhrzeit','Fabrication number':'Fabriknummer','Operating time':'Betriebsdauer','On time':'Einschaltdauer','Error flags':'Fehlerflags','Firmware version':'Firmware-Version','Software version':'Software-Version','Mass':'Masse','External temperature':'Außentemperatur','Pressure':'Druck','Averaging duration':'Mittelungsdauer','Actuality duration':'Aktualitätsdauer','Manufacturer specific':'Herstellerspezifisch','Mass flow':'Massenstrom'};
-const nm=n=>NAMES[n]||n;const FN=['','Max ','Min ','Fehler '];
 const KEY=['Energy','Power','Volume flow','Flow temperature','Return temperature','Volume'];
 const COUNTERS=['Energy','Volume','Mass','Operating time','On time','HCA units'];
 const id8=v=>String(v).padStart(8,'0');
 
-const NSRC={gateway:'Default-Gateway',server:'NTP-Server aus den Einstellungen'};
-function ntpText(n){if(!n)return '–';if(!n.synced)return n.error?'keine Antwort ('+n.error+')':'wartet auf erste Antwort';
- let s=n.server+' ('+NSRC[n.source]+'), Stratum '+n.stratum+(n.stepped?', Uhr gestellt':', Abweichung '+n.offsetMs+' ms');if(status.time)s+=', vor '+dur(Math.max(0,status.time-n.lastSync));
- if(n.error)s+=' – Gateway antwortete nicht: '+n.error;return s}
+function ntpText(n){if(!n)return '–';if(!n.synced)return n.error?t('ntpNoAnswer',n.error):t('ntpWait');
+ let s=n.server+' ('+t(n.source=='gateway'?'ntpSrcGateway':'ntpSrcServer')+'), Stratum '+n.stratum+(n.stepped?t('ntpStepped'):t('ntpOffset',n.offsetMs));if(status.time)s+=', '+t('ago',dur(Math.max(0,status.time-n.lastSync)));
+ if(n.error)s+=t('ntpGwFail',n.error);return s}
 // ---- tabs
 function showTab(t){if(!$('t-'+t))t='overview';document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('act',e.id=='t-'+t));
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll()}
@@ -144,24 +234,24 @@ addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 
 // ---- status / overview
 async function loadStatus(){try{status=await api('status');
- $('sBus').textContent=status.overload?'ÜBERLAST':(status.scanning?'Scan läuft':status.polling?'Abfrage läuft':'ok');$('sBus').className=status.overload?'err':'';
- $('sNext').textContent=status.polling?'läuft':dur(status.nextPoll);$('iVer').textContent=status.version;$('iUp').textContent=dur(status.uptime);
- $('iTime').textContent=status.time?new Date(status.time*1000).toLocaleString('de-DE'):'nicht synchronisiert';
+ $('sBus').textContent=status.overload?t('overload'):(status.scanning?t('scanRunning'):status.polling?t('pollRunning'):'ok');$('sBus').className=status.overload?'err':'';
+ $('sNext').textContent=status.polling?t('running'):dur(status.nextPoll);$('iVer').textContent=status.version;$('iUp').textContent=dur(status.uptime);
+ $('iTime').textContent=status.time?new Date(status.time*1000).toLocaleString(loc()):t('notSynced');
  $('iNtp').textContent=ntpText(status.ntp);
  $('iMeters').textContent=status.meters;$('iInt').textContent=dur(status.interval);
- const bus=status.bus;$('iDuty').textContent=bus?bus.dutyPct.toLocaleString('de-DE',{maximumFractionDigits:1})+' % (Abfragelauf Ø '+(bus.avgRunMs/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' s, zuletzt '+(bus.lastRunMs/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' s, '+bus.runs+(bus.runs==1?' Lauf':' Läufe')+')':'noch kein Abfragelauf';
- $('iOvl').textContent=status.overload?'aktiv – Bus überlastet oder Kurzschluss':'inaktiv (ok)';$('iOvl').className=status.overload?'err':'ok';
- if(status.seq!==lastSeq){lastSeq=status.seq;await loadReadings()}}catch(e){$('sBus').textContent='keine Verbindung';$('sBus').className='err'}}
+ const bus=status.bus;$('iDuty').textContent=bus?t('duty',n1(bus.dutyPct),n1(bus.avgRunMs/1000),n1(bus.lastRunMs/1000),bus.runs==1?t('run1'):t('runN',bus.runs)):t('noRun');
+ $('iOvl').textContent=status.overload?t('ovlOn'):t('ovlOff');$('iOvl').className=status.overload?'err':'ok';
+ if(status.seq!==lastSeq){lastSeq=status.seq;await loadReadings()}}catch(e){$('sBus').textContent=t('noConn');$('sBus').className='err'}}
 async function loadInfo(){try{const i=await api('info');$('sWifi').textContent=i.ssid+' ('+i.rssi+' dBm)';
- $('iChip').textContent=i.chip+' Rev. '+i.chipRev+', '+i.cpuMHz+' MHz';$('iFlash').textContent=bytes(i.flash)+', Firmware '+bytes(i.sketch)+' (frei '+bytes(i.sketchFree)+')';
- $('iRam').textContent='Heap '+bytes(status.heap||0)+' von '+bytes(i.heapSize)+(i.psram?', PSRAM '+bytes(i.psramFree)+' von '+bytes(i.psram):'');
- $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iAp').textContent=(i.bssid||'–')+(i.channel?', Kanal '+i.channel:'');$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;if(i.nvs)$('iNvs').textContent=Object.entries(i.nvs).map(([k,v])=>k+' '+v.used+'/'+v.total+' ('+Math.round(v.used*100/v.total)+' %)').join(', ')+' Einträge à 32 Byte';$('otaVer').textContent=(status.version||'?')+(i.partition?' (Slot '+i.partition+')':'');$('authState').textContent=i.authEnabled?'Passwort gesetzt'+(i.publicRead?', Status und Messwerte frei lesbar':''):'kein Passwort, Oberfläche offen';$('authState').className=i.authEnabled?'ok':'';$('pubRead').checked=!!i.publicRead;$('iSdk').textContent=i.sdk}catch(e){}}
+ $('iChip').textContent=i.chip+' Rev. '+i.chipRev+', '+i.cpuMHz+' MHz';$('iFlash').textContent=bytes(i.flash)+', Firmware '+bytes(i.sketch)+' ('+t('free')+' '+bytes(i.sketchFree)+')';
+ $('iRam').textContent='Heap '+bytes(status.heap||0)+' '+t('of')+' '+bytes(i.heapSize)+(i.psram?', PSRAM '+bytes(i.psramFree)+' '+t('of')+' '+bytes(i.psram):'');
+ $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iAp').textContent=(i.bssid||'–')+(i.channel?t('chanN',i.channel):'');$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;if(i.nvs)$('iNvs').textContent=Object.entries(i.nvs).map(([k,v])=>k+' '+v.used+'/'+v.total+' ('+Math.round(v.used*100/v.total)+' %)').join(', ')+t('nvsEntries');$('otaVer').textContent=(status.version||'?')+(i.partition?t('slot',i.partition):'');$('authState').textContent=i.authEnabled?t('authOn')+(i.publicRead?t('authPub'):''):t('authOff');$('authState').className=i.authEnabled?'ok':'';$('pubRead').checked=!!i.publicRead;$('iSdk').textContent=i.sdk}catch(e){}}
 
 async function loadAps(){try{const a=await api('wifi/aps');
- $('aps').innerHTML=a.aps.length?a.aps.map(x=>'<tr'+(x.connected?' style="font-weight:600"':'')+'><td style="white-space:nowrap">'+(x.connected?'<span class="ok" title="verbunden">●</span> ':'<span style="visibility:hidden">●</span> ')+esc(x.bssid)+'</td><td class="num">'+x.channel+'</td><td class="num" style="white-space:nowrap">'+x.rssi+' dBm</td></tr>').join(''):'<tr><td colspan="3" class="mut">'+(a.scanning?'Suche läuft …':'keine gefunden')+'</td></tr>';
- $('apMsg').innerHTML=a.scanning?'Suche läuft …':(a.age!=null?'<span class="ok">●</span> = verbunden, Stand: vor '+dur(a.age):'');if(a.scanning)setTimeout(loadAps,1500)}catch(e){}}
-$('bApScan').onclick=async()=>{try{await post('wifi/aps');$('apMsg').textContent='Suche läuft …';setTimeout(loadAps,2500)}catch(e){$('apMsg').textContent='Fehler: '+e.message}};
-$('bApRe').onclick=async()=>{try{await post('wifi/reconnect')}catch(e){}$('apMsg').textContent='Verbindet neu, die Seite ist einige Sekunden nicht erreichbar …';setTimeout(()=>{loadInfo();loadAps()},12000)};
+ $('aps').innerHTML=a.aps.length?a.aps.map(x=>'<tr'+(x.connected?' style="font-weight:600"':'')+'><td style="white-space:nowrap">'+(x.connected?'<span class="ok" title="'+t('connected')+'">●</span> ':'<span style="visibility:hidden">●</span> ')+esc(x.bssid)+'</td><td class="num">'+x.channel+'</td><td class="num" style="white-space:nowrap">'+x.rssi+' dBm</td></tr>').join(''):'<tr><td colspan="3" class="mut">'+(a.scanning?t('apSearching'):t('apNone'))+'</td></tr>';
+ $('apMsg').innerHTML=a.scanning?t('apSearching'):(a.age!=null?'<span class="ok">●</span>'+t('apLegend',dur(a.age)):'');if(a.scanning)setTimeout(loadAps,1500)}catch(e){}}
+$('bApScan').onclick=async()=>{try{await post('wifi/aps');$('apMsg').textContent=t('apSearching');setTimeout(loadAps,2500)}catch(e){$('apMsg').textContent=t('error',e.message)}};
+$('bApRe').onclick=async()=>{try{await post('wifi/reconnect')}catch(e){}$('apMsg').textContent=t('apReconnect');setTimeout(()=>{loadInfo();loadAps()},12000)};
 
 // ---- meters
 async function loadReadings(){try{readingsList=await api('readings')}catch(e){return}
@@ -183,24 +273,24 @@ function buildHist(){const now=Date.now();for(const k in hist)delete hist[k];
   hist[m.index]={series:h.series.map((s,q)=>({name:s.name,unit:s.unit,v:h.s.map(x=>x.v[q]??null)})),t:h.s.map(x=>Math.max(0,(now-x.ts)/1000))}})}
 function cur(m,name){return (m.records||[]).find(r=>r.name==name&&!r.storage&&!r.function&&!r.tariff&&!r.subunit&&r.value!==undefined)}
 function renderMeters(){const el=$('meters');
- if(!readingsList.length){el.className='mut';el.innerHTML='Noch keine Zähler ausgewählt. Unter <a href="#settings">Einstellungen</a> den Bus scannen und Zähler übernehmen.';return}
+ if(!readingsList.length){el.className='mut';el.innerHTML=t('noMeters');return}
  el.className='';el.innerHTML=readingsList.map(m=>{const isOpen=open.has(m.index);
-  const adr=m.secondary?'Sek. '+m.secondary:'Adr. '+m.address;
+  const adr=m.secondary?t('sec',m.secondary):t('adr',m.address);
   let st='<span class="dot"></span>',sub=adr+' · '+m.baud+' Bd',chips='';
-  if(m.ok===true){st='<span class="dot ok" title="ok"></span>';sub=esc(m.manufacturer)+' · '+id8(m.id)+' · '+esc(MED[m.medium]||m.mediumName)+' · '+adr;
+  if(m.ok===true){st='<span class="dot ok" title="ok"></span>';sub=esc(m.manufacturer)+' · '+id8(m.id)+' · '+esc(med(m.medium,m.mediumName))+' · '+adr;
    chips=KEY.map(k=>cur(m,k)).filter(Boolean).slice(0,4).map(r=>'<div class="chip"><span>'+esc(nm(r.name))+'</span>'+fmt(r.value)+' '+esc(r.unit||'')+'</div>').join('')}
-  else if(m.ok===false){st='<span class="dot err" title="Fehler"></span>';chips='<div class="chip err">'+esc(m.error)+'</div>'}
-  if(m.polling)chips='<div class="chip mut">Abfrage läuft …</div>'+chips;
-  const when=m.ok===undefined?'noch nicht abgefragt':(m.time?new Date(m.time*1000).toLocaleTimeString('de-DE'):'vor '+dur(m.age));
+  else if(m.ok===false){st='<span class="dot err" title="'+t('errTitle')+'"></span>';chips='<div class="chip err">'+esc(m.error)+'</div>'}
+  if(m.polling)chips='<div class="chip mut">'+t('polling2')+'</div>'+chips;
+  const when=m.ok===undefined?t('notPolled'):(m.time?new Date(m.time*1000).toLocaleTimeString(loc()):t('ago',dur(m.age)));
   let h='<div class="panel'+(isOpen?' open':'')+'" data-i="'+m.index+'"><div class="ph">'+st+'<span class="chev">▶</span><div><div class="pn">'+esc(m.name)+'</div><div class="ps">'+sub+' · '+when+'</div></div><div class="chips">'+chips+'</div></div><div class="pb">';
   if(isOpen){const hs=hist[m.index];
    const cnt=(m.records||[]).filter(r=>COUNTERS.includes(r.name)&&!r.storage&&!r.function&&!r.tariff&&!r.subunit&&r.value!==undefined);
    if(cnt.length)h+='<div class="tiles">'+cnt.map(r=>'<div class="tile"><span>'+esc(nm(r.name))+'</span><b>'+fmt(r.value)+'</b> '+esc(r.unit||'')+'</div>').join('')+'</div>';
-   if(hs&&hs.series.length){h+='<div class="charts">'+chartGroups(hs).map((g,gi)=>'<div class="ch"><h4><div>'+esc(g.title)+(g.ks.length>1?g.ks.map((k,j)=>'<span class="lg"><i style="background:var('+COL[j]+')"></i>'+esc(nm(hs.series[k].name))+'</span>').join(''):'')+'</div><span>'+esc(hs.series[g.ks[0]].unit)+'</span></h4><canvas data-i="'+m.index+'" data-g="'+gi+'" role="img" aria-label="Verlauf '+esc(g.title)+'"></canvas><div class="tip"></div></div>').join('')+'</div>'}
-   else h+='<div class="mut" style="margin-top:.6rem">Noch kein Verlauf. Der Browser sammelt die veränderlichen Werte der letzten Stunde, solange diese Seite geöffnet ist.</div>';
-   if(m.records){h+='<details><summary>Alle Werte ('+m.records.length+')</summary><table><thead><tr><th>Wert</th><th class="num">Messwert</th><th>Einheit</th><th>Speicher</th></tr></thead><tbody>'+
-    m.records.map(r=>'<tr><td>'+FN[r.function||0]+esc(nm(r.name))+(r.tariff?' T'+r.tariff:'')+'</td><td class="num">'+(r.value!==undefined?fmt(r.value):esc(r.text))+'</td><td>'+esc(r.unit||'')+'</td><td class="mut">'+(r.storage||'aktuell')+'</td></tr>').join('')+
-    '</tbody></table></details><details><summary>Rohdaten ('+m.frames+' Telegramm'+(m.frames>1?'e':'')+')</summary><pre style="white-space:pre-wrap"><code>'+esc(m.raw)+'</code></pre></details>'}}
+   if(hs&&hs.series.length){h+='<div class="charts">'+chartGroups(hs).map((g,gi)=>'<div class="ch"><h4><div>'+esc(g.title)+(g.ks.length>1?g.ks.map((k,j)=>'<span class="lg"><i style="background:var('+COL[j]+')"></i>'+esc(nm(hs.series[k].name))+'</span>').join(''):'')+'</div><span>'+esc(hs.series[g.ks[0]].unit)+'</span></h4><canvas data-i="'+m.index+'" data-g="'+gi+'" role="img" aria-label="'+esc(t('history',g.title))+'"></canvas><div class="tip"></div></div>').join('')+'</div>'}
+   else h+='<div class="mut" style="margin-top:.6rem">'+t('noHist')+'</div>';
+   if(m.records){h+='<details><summary>'+t('allValues',m.records.length)+'</summary><table><thead><tr><th>'+t('value')+'</th><th class="num">'+t('reading')+'</th><th>'+t('unit')+'</th><th>'+t('storage')+'</th></tr></thead><tbody>'+
+    m.records.map(r=>'<tr><td>'+FN_L[lang][r.function||0]+esc(nm(r.name))+(r.tariff?' T'+r.tariff:'')+'</td><td class="num">'+(r.value!==undefined?fmt(r.value):esc(r.text))+'</td><td>'+esc(r.unit||'')+'</td><td class="mut">'+(r.storage||t('current'))+'</td></tr>').join('')+
+    '</tbody></table></details><details><summary>'+(m.frames>1?t('rawN',m.frames):t('raw1'))+'</summary><pre style="white-space:pre-wrap"><code>'+esc(m.raw)+'</code></pre></details>'}}
   return h+'</div></div>'}).join('');drawAll()}
 $('meters').addEventListener('click',async e=>{const ph=e.target.closest('.ph');if(!ph)return;const i=Number(ph.parentNode.dataset.i);
  if(open.has(i))open.delete(i);else open.add(i);localStorage.setItem('open',JSON.stringify([...open]));renderMeters()});
@@ -208,7 +298,7 @@ $('meters').addEventListener('click',async e=>{const ph=e.target.closest('.ph');
 // ---- charts: fixed 60 min window; flow + return temperature share one chart (same unit)
 const COL=['--series','--series2'];
 function chartGroups(hs){const idx=n=>hs.series.findIndex(s=>s.name==n),f=idx('Flow temperature'),r=idx('Return temperature'),g=[];
- if(f>=0&&r>=0&&hs.series[f].unit==hs.series[r].unit)g.push({title:'Vor-/Rücklauf',ks:[f,r]});
+ if(f>=0&&r>=0&&hs.series[f].unit==hs.series[r].unit)g.push({title:t('flowReturn'),ks:[f,r]});
  hs.series.forEach((s,k)=>{if(g.length&&g[0].ks.length>1&&g[0].ks.includes(k))return;g.push({title:nm(s.name),ks:[k]})});return g}
 function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
 function niceTicks(lo,hi,n){if(lo==hi){const d=Math.abs(lo)*0.001||1;lo-=d;hi+=d}const raw=(hi-lo)/n,mag=Math.pow(10,Math.floor(Math.log10(raw))),
@@ -218,12 +308,12 @@ function drawChart(cv,hj){const i=cv.dataset.i,hs=hist[i];if(!hs||!cv.isConnecte
  const c=cv.getContext('2d');c.scale(dpr,dpr);c.clearRect(0,0,W,H);const L=46,R=8,T=6,B=20,pw=W-L-R,ph=H-T-B;
  c.font='11px system-ui,sans-serif';c.fillStyle=css('--mut');
  const vals=[];g.ks.forEach(k=>hs.series[k].v.forEach(v=>{if(v!=null)vals.push(v)}));
- if(!vals.length){c.fillText('keine Daten',L,T+ph/2);cv._g=null;return}
+ if(!vals.length){c.fillText(t('noData'),L,T+ph/2);cv._g=null;return}
  const ticks=niceTicks(Math.min(...vals),Math.max(...vals),3),y0=ticks[0],y1=ticks[ticks.length-1];
  const X=t=>L+(t+3600)/3600*pw,Y=v=>T+ph-(v-y0)/(y1-y0)*ph;
  c.strokeStyle=css('--grid');c.lineWidth=1;c.textAlign='right';c.textBaseline='middle';
  for(const t of ticks){const y=Math.round(Y(t))+.5;c.beginPath();c.moveTo(L,y);c.lineTo(L+pw,y);c.stroke();c.fillText(fmt(t),L-6,y)}
- c.textAlign='center';c.textBaseline='top';[-60,-45,-30,-15,0].forEach(m=>c.fillText(m?m+' min':'jetzt',Math.min(Math.max(X(m*60),L+14),L+pw-14),T+ph+5));
+ c.textAlign='center';c.textBaseline='top';[-60,-45,-30,-15,0].forEach(m=>c.fillText(m?m+' min':t('now'),Math.min(Math.max(X(m*60),L+14),L+pw-14),T+ph+5));
  g.ks.forEach((k,j)=>{const s=hs.series[k],col=css(COL[j]);c.strokeStyle=col;c.lineWidth=2;c.lineJoin='round';c.beginPath();let st=false,n=0;
   hs.t.forEach((t,q)=>{const v=s.v[q];if(v==null){st=false;return}n++;const x=X(-t),y=Y(v);if(!st){c.moveTo(x,y);st=true}else c.lineTo(x,y)});c.stroke();
   if(n<10){c.fillStyle=col;hs.t.forEach((t,q)=>{const v=s.v[q];if(v==null)return;c.beginPath();c.arc(X(-t),Y(v),4,0,7);c.fill()})}});
@@ -234,83 +324,83 @@ function drawAll(){document.querySelectorAll('.ch canvas').forEach(cv=>drawChart
 $('meters').addEventListener('pointermove',e=>{const cv=e.target.closest('canvas');if(!cv||!cv._g)return;const hs=hist[cv.dataset.i],r=cv.getBoundingClientRect(),x=e.clientX-r.left;
  let best=-1,bd=1e9;hs.t.forEach((t,q)=>{if(!cv._g.ks.some(k=>hs.series[k].v[q]!=null))return;const d=Math.abs(cv._X(-t)-x);if(d<bd){bd=d;best=q}});if(best<0)return;drawChart(cv,best);
  const tip=cv.nextElementSibling,ago=hs.t[best];
- tip.textContent=(ago<30?'jetzt':'vor '+dur(ago))+': '+cv._g.ks.map(k=>{const s=hs.series[k];return (cv._g.ks.length>1?nm(s.name)+' ':'')+fmt(s.v[best])+' '+s.unit}).join(' · ');
+ tip.textContent=(ago<30?t('now'):t('ago',dur(ago)))+': '+cv._g.ks.map(k=>{const s=hs.series[k];return (cv._g.ks.length>1?nm(s.name)+' ':'')+fmt(s.v[best])+' '+s.unit}).join(' · ');
  tip.style.display='block';const bx=cv._X(-ago);tip.style.left=Math.min(Math.max(bx-tip.offsetWidth/2,0),cv.clientWidth-tip.offsetWidth)+'px';tip.style.top='22px'});
 $('meters').addEventListener('pointerout',e=>{const cv=e.target.closest('canvas');if(!cv)return;drawChart(cv);cv.nextElementSibling.style.display='none'});
 addEventListener('resize',drawAll);
-$('bPoll').onclick=async()=>{await post('poll');$('pollMsg').textContent='Abfrage angestoßen …';setTimeout(()=>$('pollMsg').textContent='',4000)};
+$('bPoll').onclick=async()=>{await post('poll');$('pollMsg').textContent=t('pollTriggered');setTimeout(()=>$('pollMsg').textContent='',4000)};
 
 // ---- settings
 function renderCfg(){if(document.activeElement!==$('interval'))$('interval').value=cfg.interval;if(document.activeElement!==$('ntp'))$('ntp').value=cfg.ntp??'pool.ntp.org';$('ntpGw').checked=cfg.ntpGateway!==false;
 $('cfgMeters').innerHTML=cfg.meters.map((m,i)=>'<tr><td><input data-i="'+i+'" data-k="name" value="'+esc(m.name)+'"></td>'+
- '<td>'+(m.secondary?'<span class="mut" title="per Sekundäradresse">S '+esc(m.secondary)+'</span>':'<input type="number" min="0" max="254" data-i="'+i+'" data-k="address" value="'+m.address+'">')+'</td>'+
+ '<td>'+(m.secondary?'<span class="mut" title="'+t('bySecondary')+'">S '+esc(m.secondary)+'</span>':'<input type="number" min="0" max="254" data-i="'+i+'" data-k="address" value="'+m.address+'">')+'</td>'+
  '<td><select data-i="'+i+'" data-k="baud">'+[300,2400,9600].map(b=>'<option'+(b==m.baud?' selected':'')+'>'+b+'</option>').join('')+'</select></td>'+
  '<td class="mut">'+(m.manufacturer?esc(m.manufacturer)+' '+id8(m.id):'–')+'</td>'+
- '<td><button class="sec" data-del="'+i+'">Entfernen</button></td></tr>').join('')||'<tr><td colspan="5" class="mut">Keine Zähler konfiguriert.</td></tr>'}
+ '<td><button class="sec" data-del="'+i+'">'+t('remove')+'</button></td></tr>').join('')||'<tr><td colspan="5" class="mut">'+t('noCfgMeters')+'</td></tr>'}
 async function loadCfg(){cfg=await api('config');renderCfg()}
-function markDirty(m){$('cfgMsg').textContent=m||'Ungespeicherte Änderungen'}
+function markDirty(m){$('cfgMsg').textContent=m||t('unsaved')}
 $('cfgMeters').addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(i===undefined)return;const k=t.dataset.k;cfg.meters[i][k]=k=='name'?t.value:Number(t.value);markDirty()});
 $('cfgMeters').addEventListener('click',e=>{const d=e.target.dataset.del;if(d===undefined)return;cfg.meters.splice(d,1);renderCfg();markDirty()});
 $('interval').addEventListener('input',e=>{cfg.interval=Number(e.target.value);markDirty()});
 $('ntp').addEventListener('input',e=>{cfg.ntp=e.target.value.trim();markDirty()});
 $('ntpGw').addEventListener('change',e=>{cfg.ntpGateway=e.target.checked;markDirty()});
-$('bNtp').onclick=async()=>{try{await post('ntp/sync');$('ntpMsg').textContent='Anfrage gesendet.';setTimeout(async()=>{await loadStatus();$('ntpMsg').textContent=ntpText(status.ntp)},3500)}catch(e){$('ntpMsg').textContent='Fehler: '+e.message}};
-$('bAdd').onclick=()=>{cfg.meters.push({name:'Zähler '+(cfg.meters.length+1),address:0,baud:2400});renderCfg();markDirty()};
-$('bSave').onclick=async()=>{try{cfg=await post('config',cfg);renderCfg();markDirty('Gespeichert, Abfrage gestartet.');open.clear();localStorage.setItem('open','[]');setTimeout(loadReadings,1500)}catch(e){markDirty('Fehler: '+e.message)}};
-async function setAuth(b){try{await post('auth',b);$('pwMsg').textContent='Gespeichert.';$('pw1').value=$('pw2').value='';loadInfo()}catch(e){$('pwMsg').textContent='Fehler: '+e.message}}
-$('bPw').onclick=()=>{const a=$('pw1').value,b=$('pw2').value;if(a.length<6){$('pwMsg').textContent='Mindestens 6 Zeichen.';return}if(a!=b){$('pwMsg').textContent='Die Eingaben stimmen nicht überein.';return}setAuth({password:a})};
-$('bPwOff').onclick=()=>{if(confirm('Passwortschutz entfernen?'))setAuth({password:''})};
+$('bNtp').onclick=async()=>{try{await post('ntp/sync');$('ntpMsg').textContent=t('sent');setTimeout(async()=>{await loadStatus();$('ntpMsg').textContent=ntpText(status.ntp)},3500)}catch(e){$('ntpMsg').textContent=t('error',e.message)}};
+$('bAdd').onclick=()=>{cfg.meters.push({name:t('meterN',cfg.meters.length+1),address:0,baud:2400});renderCfg();markDirty()};
+$('bSave').onclick=async()=>{try{cfg=await post('config',cfg);renderCfg();markDirty(t('savedPolling'));open.clear();localStorage.setItem('open','[]');setTimeout(loadReadings,1500)}catch(e){markDirty(t('error',e.message))}};
+async function setAuth(b){try{await post('auth',b);$('pwMsg').textContent=t('saved');$('pw1').value=$('pw2').value='';loadInfo()}catch(e){$('pwMsg').textContent=t('error',e.message)}}
+$('bPw').onclick=()=>{const a=$('pw1').value,b=$('pw2').value;if(a.length<6){$('pwMsg').textContent=t('pwShort');return}if(a!=b){$('pwMsg').textContent=t('pwMismatch');return}setAuth({password:a})};
+$('bPwOff').onclick=()=>{if(confirm(t('pwOffQ')))setAuth({password:''})};
 $('pubRead').onchange=e=>setAuth({publicRead:e.target.checked});
-$('bOta').onclick=()=>{const f=$('otaFile').files[0];if(!f){$('otaMsg').textContent='Bitte zuerst eine .bin-Datei auswählen.';return}
+$('bOta').onclick=()=>{const f=$('otaFile').files[0];if(!f){$('otaMsg').textContent=t('otaPick');return}
  const fd=new FormData();fd.append('firmware',f,f.name);const x=new XMLHttpRequest();x.open('POST','/api/ota');$('bOta').disabled=true;
- x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);$('otaProg').style.width=p+'%';$('otaMsg').textContent='Übertrage … '+p+' %'}};
- x.onload=()=>{if(x.status==200){$('otaMsg').textContent='Fertig, das Gerät startet neu …';setTimeout(()=>location.reload(),15000)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$('otaMsg').textContent='Fehler: '+m;$('bOta').disabled=false}};
- x.onerror=()=>{$('otaMsg').textContent='Verbindung abgebrochen.';$('bOta').disabled=false};x.send(fd)};
-$('bReboot').onclick=async()=>{if(!confirm('Gerät neu starten?'))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
+ x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);$('otaProg').style.width=p+'%';$('otaMsg').textContent=t('otaProgress',p)}};
+ x.onload=()=>{if(x.status==200){$('otaMsg').textContent=t('otaDone');setTimeout(()=>location.reload(),15000)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$('otaMsg').textContent=t('error',m);$('bOta').disabled=false}};
+ x.onerror=()=>{$('otaMsg').textContent=t('connLost');$('bOta').disabled=false};x.send(fd)};
+$('bReboot').onclick=async()=>{if(!confirm(t('rebootQ')))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
 
 // ---- scan
 let scanTimer=null,lastFound=[],lastScan={};
 const smode=()=>document.querySelector('input[name=smode]:checked').value;
-const HINT={primary:'Ein einzelner Zähler antwortet immer auf Adresse 254 (Broadcast). Bei mehreren Zählern am Bus braucht jeder eine eigene Primäradresse oder wird per Sekundäradresse abgefragt.',
- secondary:'Die Sekundärsuche grenzt die Ident-Nummern Ziffer für Ziffer ein (Wildcards). Mit „Setzen“ bekommt ein Zähler eine neue Primäradresse; das Gerät prüft sie danach mit einer Abfrage. Es wird die erste markierte Baudrate verwendet.'};
-function scanHead(m){$('foundHead').innerHTML=m=='secondary'?'<tr><th>Sekundäradresse</th><th>Hersteller</th><th>Medium</th><th>Primäradresse</th><th>Neue Adresse</th><th>Übernehmen</th></tr>'
- :'<tr><th>Adresse</th><th>Baud</th><th>Hersteller</th><th>ID</th><th>Medium</th><th></th></tr>';$('scanHint').textContent=HINT[m];$('range').style.display=m=='secondary'?'none':''}
+function scanHead(m){$('foundHead').innerHTML=m=='secondary'?'<tr><th>'+t('secAddr')+'</th><th>'+t('manufacturer')+'</th><th>'+t('medium')+'</th><th>'+t('primAddr')+'</th><th>'+t('newAddr')+'</th><th>'+t('adopt')+'</th></tr>'
+ :'<tr><th>'+t('address')+'</th><th>Baud</th><th>'+t('manufacturer')+'</th><th>ID</th><th>'+t('medium')+'</th><th></th></tr>';$('scanHint').textContent=t(m=='secondary'?'hintSecondary':'hintPrimary');$('range').style.display=m=='secondary'?'none':''}
 document.querySelectorAll('input[name=smode]').forEach(r=>r.onchange=()=>{scanHead(smode());$('found').innerHTML='';lastFound=[]});
 function renderScan(s){lastScan=s;const sec=s.mode=='secondary';if(s.running||s.found.length){document.querySelector('input[name=smode][value='+(sec?'secondary':'primary')+']').checked=true;scanHead(s.mode)}
  $('prog').style.width=(sec?(s.running?Math.min(95,s.probes||0):(s.found.length?100:0)):s.progress)+'%';
- $('scanMsg').textContent=s.running?(sec?'Suche '+(s.mask||'')+' ('+(s.probes||0)+' Abfragen)':'Adresse '+s.current+' @ '+s.baud+' Bd ('+s.progress+' %)'):(s.found.length?s.found.length+' Zähler gefunden':'');
+ $('scanMsg').textContent=s.running?(sec?t('searchMask',s.mask||'',s.probes||0):t('scanAt',s.current,s.baud,s.progress)):(s.found.length?t('foundN',s.found.length):'');
  $('bScan').disabled=s.running;$('bStop').disabled=!s.running;
  const keep={};document.querySelectorAll('#found input.pa').forEach(e=>keep[e.dataset.sec]=e.value);
  lastFound=s.found;
  $('found').innerHTML=s.found.map((f,i)=>sec?
-  '<tr><td><code>'+esc(f.secondary)+'</code></td><td>'+esc(f.manufacturer||'?')+'</td><td>'+esc(MED[f.medium]||f.mediumName)+'</td><td>'+f.address+'</td>'+
-  '<td><input type="number" class="pa" min="0" max="250" step="1" data-sec="'+esc(f.secondary)+'" value="'+(keep[f.secondary]??f.address)+'"> <button class="sec" data-set="'+i+'"'+(s.running?' disabled':'')+'>Setzen</button> <span class="mut" id="sa'+i+'"></span></td>'+
-  '<td style="white-space:nowrap"><button class="sec" data-add="'+i+'" data-how="sec" title="Abfrage per Sekundäradresse, unabhängig von der Primäradresse">Sekundär</button> <button class="sec" data-add="'+i+'" data-how="pri" title="Abfrage per Primäradresse '+f.address+'">Primär</button></td></tr>'
-  :'<tr><td>'+f.address+'</td><td>'+f.baud+'</td><td>'+esc(f.manufacturer||'?')+'</td><td>'+(f.detailed?id8(f.id):'–')+'</td><td>'+(f.detailed?esc(MED[f.medium]||f.mediumName):'–')+'</td>'+
-  '<td><button class="sec" data-add="'+i+'">Übernehmen</button></td></tr>').join('')||(s.running?'':'<tr><td colspan="6" class="mut">Keine Ergebnisse.</td></tr>');
+  '<tr><td><code>'+esc(f.secondary)+'</code></td><td>'+esc(f.manufacturer||'?')+'</td><td>'+esc(med(f.medium,f.mediumName))+'</td><td>'+f.address+'</td>'+
+  '<td><input type="number" class="pa" min="0" max="250" step="1" data-sec="'+esc(f.secondary)+'" value="'+(keep[f.secondary]??f.address)+'"> <button class="sec" data-set="'+i+'"'+(s.running?' disabled':'')+'>'+t('set')+'</button> <span class="mut" id="sa'+i+'"></span></td>'+
+  '<td style="white-space:nowrap"><button class="sec" data-add="'+i+'" data-how="sec" title="'+t('adoptSecT')+'">'+t('adoptSec')+'</button> <button class="sec" data-add="'+i+'" data-how="pri" title="'+t('adoptPriT',f.address)+'">'+t('adoptPri')+'</button></td></tr>'
+  :'<tr><td>'+f.address+'</td><td>'+f.baud+'</td><td>'+esc(f.manufacturer||'?')+'</td><td>'+(f.detailed?id8(f.id):'–')+'</td><td>'+(f.detailed?esc(med(f.medium,f.mediumName)):'–')+'</td>'+
+  '<td><button class="sec" data-add="'+i+'">'+t('adopt')+'</button></td></tr>').join('')||(s.running?'':'<tr><td colspan="6" class="mut">'+t('noResults')+'</td></tr>');
  if(s.running&&!scanTimer)scanTimer=setInterval(pollScan,1000);if(!s.running&&scanTimer){clearInterval(scanTimer);scanTimer=null}}
 async function pollScan(){try{renderScan(await api('scan'))}catch(e){}}
 $('bScan').onclick=async()=>{const bauds=[...document.querySelectorAll('.bd:checked')].map(c=>Number(c.value));
  const body=smode()=='secondary'?{mode:'secondary',baud:bauds[0]||2400}:{from:Number($('from').value),to:Number($('to').value),bauds};
- try{renderScan(await post('scan',body))}catch(e){$('scanMsg').textContent='Fehler: '+e.message}};
+ try{renderScan(await post('scan',body))}catch(e){$('scanMsg').textContent=t('error',e.message)}};
 $('bStop').onclick=async()=>renderScan(await post('scan/stop'));
 async function setAddress(i){const f=lastFound[i],inp=document.querySelector('#found input.pa[data-sec="'+f.secondary+'"]'),msg=$('sa'+i),a=Number(inp.value);
- if(!Number.isInteger(a)||a<0||a>250){msg.textContent='0 bis 250';return}
- const other=lastFound.find(o=>o.secondary!=f.secondary&&o.address==a);if(other){msg.textContent='schon vergeben an '+other.secondary;return}
- msg.textContent='wird gesetzt …';document.querySelectorAll('#found button').forEach(b=>b.disabled=true);
+ if(!Number.isInteger(a)||a<0||a>250){msg.textContent=t('range250');return}
+ const other=lastFound.find(o=>o.secondary!=f.secondary&&o.address==a);if(other){msg.textContent=t('takenBy',other.secondary);return}
+ msg.textContent=t('setting');document.querySelectorAll('#found button').forEach(b=>b.disabled=true);
  try{let r=await post('setaddress',{secondary:f.secondary,address:a,baud:f.baud});
   while(r.running){await new Promise(z=>setTimeout(z,700));r=await api('setaddress')}
-  await pollScan();loadCfg();const m=$('sa'+i);if(m)m.textContent=r.ok?'✓ Adresse '+a+' gesetzt':'Fehler: '+r.error+(a==0?' (manche Zähler lehnen Adresse 0, den Werkszustand, ab)':'')}
- catch(e){msg.textContent='Fehler: '+e.message;pollScan()}}
+  await pollScan();loadCfg();const m=$('sa'+i);if(m)m.textContent=r.ok?t('addrSet',a):t('error',r.error)+(a==0?t('addr0'):'')}
+ catch(e){msg.textContent=t('error',e.message);pollScan()}}
 $('found').addEventListener('click',async e=>{if(e.target.dataset.set!==undefined)return setAddress(e.target.dataset.set);
  const i=e.target.dataset.add;if(i===undefined)return;const f=lastFound[i],bySec=f.secondary&&e.target.dataset.how!='pri';
- if(f.secondary&&!bySec&&lastFound.some(o=>o!==f&&o.address==f.address)){$('scanMsg').textContent='Primäradresse '+f.address+' ist mehrfach vergeben, erst mit „Setzen“ eindeutig machen.';return}
- if(bySec){if(cfg.meters.some(m=>m.secondary==f.secondary)){$('scanMsg').textContent=f.secondary+' ist schon konfiguriert.';return}}
- else if(cfg.meters.some(m=>!m.secondary&&m.address==f.address&&m.baud==f.baud)){$('scanMsg').textContent='Adresse '+f.address+' ist schon konfiguriert.';return}
- const m={name:(f.manufacturer||'Zähler')+' '+(f.detailed?id8(f.id):f.address),address:f.address,baud:f.baud,id:f.id,manufacturer:f.manufacturer,medium:f.medium};
+ if(f.secondary&&!bySec&&lastFound.some(o=>o!==f&&o.address==f.address)){$('scanMsg').textContent=t('dupPrimary',f.address);return}
+ if(bySec){if(cfg.meters.some(m=>m.secondary==f.secondary)){$('scanMsg').textContent=t('already',f.secondary);return}}
+ else if(cfg.meters.some(m=>!m.secondary&&m.address==f.address&&m.baud==f.baud)){$('scanMsg').textContent=t('alreadyAddr',f.address);return}
+ const m={name:(f.manufacturer||t('meter'))+' '+(f.detailed?id8(f.id):f.address),address:f.address,baud:f.baud,id:f.id,manufacturer:f.manufacturer,medium:f.medium};
  if(bySec)m.secondary=f.secondary;cfg.meters.push(m);
- try{cfg=await post('config',cfg);renderCfg();$('scanMsg').textContent='Zähler '+(bySec?'per Sekundäradresse':'per Primäradresse '+f.address)+' übernommen und gespeichert.';setTimeout(loadReadings,1500)}catch(err){$('scanMsg').textContent='Fehler: '+err.message}});
+ try{cfg=await post('config',cfg);renderCfg();$('scanMsg').textContent=bySec?t('adoptedSec'):t('adoptedPri',f.address);setTimeout(loadReadings,1500)}catch(err){$('scanMsg').textContent=t('error',err.message)}});
 scanHead('primary');
+$('lang').onchange=e=>{if(e.target.value)localStorage.setItem('lang',e.target.value);else localStorage.removeItem('lang');lang=pickLang();applyI18n();scanHead(smode());renderMeters();renderCfg();if(lastScan.found)renderScan(lastScan);loadStatus();loadInfo();loadAps()};
+applyI18n();
 
 showTab(location.hash.slice(1)||'overview');
 loadStatus().then(loadInfo).then(loadAps);loadCfg();pollScan();
