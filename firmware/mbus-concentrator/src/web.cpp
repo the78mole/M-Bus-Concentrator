@@ -208,7 +208,9 @@ void begin() {
     return r;
   });
 #endif
-  server.on("/", HTTP_GET, [] { server.send(200, "text/html; charset=utf-8", INDEX_HTML); });
+  // send_P streams straight from flash: send() would copy the ~56 kB page into one String,
+  // more than the largest free heap block (no PSRAM) -> empty body.
+  server.on("/", HTTP_GET, [] { server.send_P(200, "text/html; charset=utf-8", INDEX_HTML, sizeof(INDEX_HTML) - 1); });
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/auth", HTTP_POST, handleAuth);
