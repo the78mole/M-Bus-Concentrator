@@ -253,7 +253,7 @@ let scanTimer=null,lastFound=[],lastScan={};
 const smode=()=>document.querySelector('input[name=smode]:checked').value;
 const HINT={primary:'Ein einzelner Zähler antwortet immer auf Adresse 254 (Broadcast). Bei mehreren Zählern am Bus braucht jeder eine eigene Primäradresse oder wird per Sekundäradresse abgefragt.',
  secondary:'Die Sekundärsuche grenzt die Ident-Nummern Ziffer für Ziffer ein (Wildcards). Mit „Setzen“ bekommt ein Zähler eine neue Primäradresse; das Gerät prüft sie danach mit einer Abfrage. Es wird die erste markierte Baudrate verwendet.'};
-function scanHead(m){$('foundHead').innerHTML=m=='secondary'?'<tr><th>Sekundäradresse</th><th>Hersteller</th><th>Medium</th><th>Primäradresse</th><th>Neue Adresse</th><th></th></tr>'
+function scanHead(m){$('foundHead').innerHTML=m=='secondary'?'<tr><th>Sekundäradresse</th><th>Hersteller</th><th>Medium</th><th>Primäradresse</th><th>Neue Adresse</th><th>Übernehmen</th></tr>'
  :'<tr><th>Adresse</th><th>Baud</th><th>Hersteller</th><th>ID</th><th>Medium</th><th></th></tr>';$('scanHint').textContent=HINT[m];$('range').style.display=m=='secondary'?'none':''}
 document.querySelectorAll('input[name=smode]').forEach(r=>r.onchange=()=>{scanHead(smode());$('found').innerHTML='';lastFound=[]});
 function renderScan(s){lastScan=s;const sec=s.mode=='secondary';if(s.running||s.found.length){document.querySelector('input[name=smode][value='+(sec?'secondary':'primary')+']').checked=true;scanHead(s.mode)}
@@ -265,7 +265,7 @@ function renderScan(s){lastScan=s;const sec=s.mode=='secondary';if(s.running||s.
  $('found').innerHTML=s.found.map((f,i)=>sec?
   '<tr><td><code>'+esc(f.secondary)+'</code></td><td>'+esc(f.manufacturer||'?')+'</td><td>'+esc(MED[f.medium]||f.mediumName)+'</td><td>'+f.address+'</td>'+
   '<td><input type="number" class="pa" min="0" max="250" step="1" data-sec="'+esc(f.secondary)+'" value="'+(keep[f.secondary]??f.address)+'"> <button class="sec" data-set="'+i+'"'+(s.running?' disabled':'')+'>Setzen</button> <span class="mut" id="sa'+i+'"></span></td>'+
-  '<td><button class="sec" data-add="'+i+'">Übernehmen</button></td></tr>'
+  '<td style="white-space:nowrap"><button class="sec" data-add="'+i+'" data-how="sec" title="Abfrage per Sekundäradresse, unabhängig von der Primäradresse">Sekundär</button> <button class="sec" data-add="'+i+'" data-how="pri" title="Abfrage per Primäradresse '+f.address+'">Primär</button></td></tr>'
   :'<tr><td>'+f.address+'</td><td>'+f.baud+'</td><td>'+esc(f.manufacturer||'?')+'</td><td>'+(f.detailed?id8(f.id):'–')+'</td><td>'+(f.detailed?esc(MED[f.medium]||f.mediumName):'–')+'</td>'+
   '<td><button class="sec" data-add="'+i+'">Übernehmen</button></td></tr>').join('')||(s.running?'':'<tr><td colspan="6" class="mut">Keine Ergebnisse.</td></tr>');
  if(s.running&&!scanTimer)scanTimer=setInterval(pollScan,1000);if(!s.running&&scanTimer){clearInterval(scanTimer);scanTimer=null}}
@@ -283,12 +283,13 @@ async function setAddress(i){const f=lastFound[i],inp=document.querySelector('#f
   await pollScan();loadCfg();const m=$('sa'+i);if(m)m.textContent=r.ok?'✓ Adresse '+a+' gesetzt':'Fehler: '+r.error+(a==0?' (manche Zähler lehnen Adresse 0, den Werkszustand, ab)':'')}
  catch(e){msg.textContent='Fehler: '+e.message;pollScan()}}
 $('found').addEventListener('click',async e=>{if(e.target.dataset.set!==undefined)return setAddress(e.target.dataset.set);
- const i=e.target.dataset.add;if(i===undefined)return;const f=lastFound[i];
- if(f.secondary){if(cfg.meters.some(m=>m.secondary==f.secondary)){$('scanMsg').textContent=f.secondary+' ist schon konfiguriert.';return}}
+ const i=e.target.dataset.add;if(i===undefined)return;const f=lastFound[i],bySec=f.secondary&&e.target.dataset.how!='pri';
+ if(f.secondary&&!bySec&&lastFound.some(o=>o!==f&&o.address==f.address)){$('scanMsg').textContent='Primäradresse '+f.address+' ist mehrfach vergeben, erst mit „Setzen“ eindeutig machen.';return}
+ if(bySec){if(cfg.meters.some(m=>m.secondary==f.secondary)){$('scanMsg').textContent=f.secondary+' ist schon konfiguriert.';return}}
  else if(cfg.meters.some(m=>!m.secondary&&m.address==f.address&&m.baud==f.baud)){$('scanMsg').textContent='Adresse '+f.address+' ist schon konfiguriert.';return}
  const m={name:(f.manufacturer||'Zähler')+' '+(f.detailed?id8(f.id):f.address),address:f.address,baud:f.baud,id:f.id,manufacturer:f.manufacturer,medium:f.medium};
- if(f.secondary)m.secondary=f.secondary;cfg.meters.push(m);
- try{cfg=await post('config',cfg);renderCfg();$('scanMsg').textContent='Zähler übernommen und gespeichert.';setTimeout(loadReadings,1500)}catch(err){$('scanMsg').textContent='Fehler: '+err.message}});
+ if(bySec)m.secondary=f.secondary;cfg.meters.push(m);
+ try{cfg=await post('config',cfg);renderCfg();$('scanMsg').textContent='Zähler '+(bySec?'per Sekundäradresse':'per Primäradresse '+f.address)+' übernommen und gespeichert.';setTimeout(loadReadings,1500)}catch(err){$('scanMsg').textContent='Fehler: '+err.message}});
 scanHead('primary');
 
 showTab(location.hash.slice(1)||'overview');
