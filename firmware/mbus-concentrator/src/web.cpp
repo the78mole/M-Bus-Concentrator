@@ -13,12 +13,48 @@ namespace web {
 static WebServer server(80);
 
 static void sendJson(const String &body, int code = 200) { server.send(code, "application/json", body); }
+
 static void sendError(const String &msg, int code = 400) {
   JsonDocument d;
   d["error"] = msg;
   String s;
   serializeJson(d, s);
   sendJson(s, code);
+}
+
+// ArduinoJson pool in PSRAM: the readings document of a few meters needs tens of kB.
+struct PsramAllocator : ArduinoJson::Allocator {
+  void *allocate(size_t n) override {
+    void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : malloc(n);
+  }
+  void deallocate(void *p) override { free(p); }
+  void *reallocate(void *p, size_t n) override {
+    void *q = heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return q ? q : heap_caps_realloc(p, n, MALLOC_CAP_8BIT);
+  }
+};
+static PsramAllocator psramAllocator;
+
+// Serializes into one buffer of the exact size and sends it with Content-Length,
+// so a client can tell a cut-off transfer from a complete one.
+static void sendDoc(const JsonDocument &doc) {
+  if (doc.overflowed()) return sendError("out of memory", 500);
+  size_t len = measureJson(doc);
+  char *buf = (char *)heap_caps_malloc(len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!buf) buf = (char *)malloc(len + 1);
+  if (!buf) return sendError("out of memory", 500);
+  size_t n = serializeJson(doc, buf, len + 1);
+  server.setContentLength(n);
+  server.send(200, "application/json", "");
+  server.sendContent(buf, n);
+  free(buf);
+}
+
+static void handleReadings() {
+  JsonDocument doc(&psramAllocator);
+  app::readingsJson(doc);
+  sendDoc(doc);
 }
 
 static void handleScanStart() {
@@ -92,7 +128,7 @@ void begin() {
   server.on("/", HTTP_GET, [] { server.send(200, "text/html; charset=utf-8", INDEX_HTML); });
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
-  server.on("/api/readings", HTTP_GET, [] { sendJson(app::readingsJson()); });
+  server.on("/api/readings", HTTP_GET, handleReadings);
   server.on("/api/history", HTTP_GET, [] { sendJson(app::historyJson(server.arg("meter").toInt())); });
   server.on("/api/ntp/sync", HTTP_POST, [] { ntpclient::requestSync(); sendJson("{\"ok\":true}"); });
   server.on("/api/poll", HTTP_POST, [] { app::requestPoll(); sendJson("{\"ok\":true}"); });

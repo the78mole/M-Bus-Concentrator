@@ -1,6 +1,7 @@
 // Shared application state between the M-Bus worker task and the web server.
 #pragma once
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <vector>
 
 #include "config.h"
@@ -45,7 +46,7 @@ String scanJson();
 
 // polling
 void requestPoll();
-String readingsJson();
+void readingsJson(JsonDocument &doc);  // large (~8 kB per meter): stream it
 String statusJson();
 String historyJson(size_t meterIndex);  // last hour of current values
 

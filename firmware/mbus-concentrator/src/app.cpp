@@ -442,8 +442,7 @@ String scanJson() {
   return out;
 }
 
-String readingsJson() {
-  JsonDocument doc;
+void readingsJson(JsonDocument &doc) {
   JsonArray arr = doc.to<JsonArray>();
   lock();
   for (size_t i = 0; i < g_cfg.meters.size(); i++) {
@@ -486,9 +485,6 @@ String readingsJson() {
     }
   }
   unlock();
-  String out;
-  serializeJson(doc, out);
-  return out;
 }
 
 String statusJson() {
