@@ -81,7 +81,7 @@ $('meters').className='';$('meters').innerHTML=list.map(m=>{
  h+='<table><thead><tr><th>Wert</th><th class="num">Messwert</th><th>Einheit</th><th>Speicher</th></tr></thead><tbody>';
  for(const r of m.records){const v=r.value!==undefined?fmt(r.value):esc(r.text);
   h+='<tr><td>'+FN[r.function||0]+esc(NAMES[r.name]||r.name)+(r.tariff?' T'+r.tariff:'')+'</td><td class="num">'+v+'</td><td>'+esc(r.unit||'')+'</td><td class="mut">'+(r.storage?r.storage:'aktuell')+'</td></tr>'}
- h+='</tbody></table><details><summary>Rohdaten ('+m.frames+' Telegramm'+(m.frames>1?'e':'')+')</summary><code>'+esc(m.raw)+'</code></details></div>';return h}).join('')}
+ h+='</tbody></table><details><summary>Rohdaten ('+m.frames+' Telegramm'+(m.frames>1?'e':'')+')</summary><pre style="white-space:pre-wrap"><code>'+esc(m.raw)+'</code></pre></details></div>';return h}).join('')}
 
 function renderCfg(){if(document.activeElement!==$('interval'))$('interval').value=cfg.interval;
 $('cfgMeters').innerHTML=cfg.meters.map((m,i)=>'<tr><td><input data-i="'+i+'" data-k="name" value="'+esc(m.name)+'"></td>'+

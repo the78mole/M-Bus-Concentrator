@@ -5,4 +5,4 @@
 static const int PIN_MBUS_TX = 12;
 static const int PIN_MBUS_RX = 13;
 static const int PIN_MBUS_OVERLOAD = 14;  // active low
-static const int PIN_RGB_LED = 18;        // on-board WS2812
+static const int PIN_STATUS_LED = 18;        // on-board WS2812

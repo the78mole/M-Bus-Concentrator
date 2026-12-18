@@ -27,6 +27,7 @@ static void handleScanStart() {
   if (from < 0 || to > 250 || from > to) return sendError("invalid address range");
   std::vector<uint32_t> bauds;
   for (uint32_t b : d["bauds"].as<JsonArray>()) bauds.push_back(b);
+  if (d["baud"].is<uint32_t>()) bauds.push_back(d["baud"].as<uint32_t>());
   if (bauds.empty()) bauds.push_back(2400);
   if (!app::startScan(from, to, bauds)) return sendError("scan already running", 409);
   sendJson(app::scanJson());

@@ -27,7 +27,7 @@ struct Telegram {
   uint8_t status = 0;
   uint8_t frames = 0;         // number of telegrams read (multi-telegram)
   std::vector<Record> records;
-  String raw;                 // hex dump of the first telegram
+  String raw;                 // hex dump of all telegrams, one per line
 };
 
 void begin(int rxPin, int txPin);

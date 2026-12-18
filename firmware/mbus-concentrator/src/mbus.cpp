@@ -387,7 +387,8 @@ bool readMeter(uint8_t address, uint32_t baud, Telegram &out, String &err) {
     uint8_t ci = buf[6];
     const uint8_t *data = buf + 7;
     size_t dataLen = L - 3;
-    if (frame == 0) out.raw = hex(buf, len);
+    if (frame) out.raw += "\n";
+    out.raw += hex(buf, len);
     out.frames = frame + 1;
     if (ci == 0x72 || ci == 0x76) {
       if (dataLen < 12) { err = "short header"; return false; }

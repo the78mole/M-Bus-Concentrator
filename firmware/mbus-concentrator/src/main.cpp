@@ -12,9 +12,9 @@
 
 static void led(uint8_t r, uint8_t g, uint8_t b) {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-  rgbLedWrite(PIN_RGB_LED, r, g, b);
+  rgbLedWrite(PIN_STATUS_LED, r, g, b);
 #else
-  neopixelWrite(PIN_RGB_LED, r, g, b);
+  neopixelWrite(PIN_STATUS_LED, r, g, b);
 #endif
 }
 
