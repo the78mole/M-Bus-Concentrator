@@ -142,6 +142,12 @@ bool parseSecondary(const std::string &str, SecondaryAddress &out) {
   return true;
 }
 
+uint32_t bcdToUint32(uint32_t bcd) {
+  uint32_t v = 0;
+  for (int sh = 28; sh >= 0; sh -= 4) v = v * 10 + ((bcd >> sh) & 0xF);
+  return v;
+}
+
 void setIdDigit(SecondaryAddress &s, int pos, uint8_t value) {
   int sh = 28 - 4 * pos;
   s.id = (s.id & ~(0xFu << sh)) | ((uint32_t)(value & 0xF) << sh);

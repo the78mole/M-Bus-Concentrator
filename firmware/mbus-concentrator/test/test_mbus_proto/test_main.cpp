@@ -354,6 +354,11 @@ void test_secondary_parse_format() {
   TEST_ASSERT_FALSE(parseSecondary("71748504A732070G", s));
 }
 
+void test_bcd_to_uint32() {
+  TEST_ASSERT_EQUAL_UINT32(71748504, bcdToUint32(0x71748504));
+  TEST_ASSERT_EQUAL_UINT32(35001739, bcdToUint32(0x35001739));
+}
+
 void test_set_id_digit() {
   SecondaryAddress s;
   setIdDigit(s, 0, 7);
@@ -408,6 +413,7 @@ int main(int, char **) {
   RUN_TEST(test_select_frame_all_wildcards);
   RUN_TEST(test_set_primary_frame);
   RUN_TEST(test_secondary_parse_format);
+  RUN_TEST(test_bcd_to_uint32);
   RUN_TEST(test_set_id_digit);
   RUN_TEST(test_secondary_of_telegram);
   return UNITY_END();

@@ -35,6 +35,8 @@ std::string formatSecondary(const SecondaryAddress &s);
 bool parseSecondary(const std::string &str, SecondaryAddress &out);
 // Sets digit pos (0 = first printed digit) of the ID to value (0..9, 0xF = wildcard).
 void setIdDigit(SecondaryAddress &s, int pos, uint8_t value);
+// 0x71748504 -> 71748504 (BCD nibbles as printed to a number)
+uint32_t bcdToUint32(uint32_t bcd);
 
 struct Record {
   std::string name;      // e.g. "Energy", "Flow temperature"

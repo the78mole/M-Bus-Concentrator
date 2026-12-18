@@ -218,13 +218,23 @@ static void doSetAddress() {
     bool known = false;
     for (auto &r : scanResults)
       if (r.secondary == sec) { old = r.address; known = true; r.address = target; }
-    // meters configured by primary address follow the change
+    // Meters configured by primary address follow the change. A config entry may
+    // have no ID (added by hand), so also accept the ID of its last reading, or the
+    // fact that no other found meter used the old address.
+    size_t sharing = 0;
+    for (const auto &r : scanResults)
+      if (r.secondary != sec && r.address == old && r.baud == baud) sharing++;
     bool changed = false;
-    for (auto &m : g_cfg.meters) {
-      if (m.secondary.isEmpty() && known && m.address == old && m.baud == baud) {
-        char idbuf[9];
-        snprintf(idbuf, sizeof idbuf, "%08lu", (unsigned long)m.id);
-        if (sec.startsWith(idbuf)) { m.address = target; changed = true; }
+    for (size_t i = 0; known && i < g_cfg.meters.size(); i++) {
+      MeterConfig &m = g_cfg.meters[i];
+      if (m.secondary.length() || m.address != old || m.baud != baud) continue;
+      bool idFromConfig = m.id && m.id == mbus::bcdToUint32(s.id);
+      bool idFromReading = i < g_readings.size() && g_readings[i].ok && g_readings[i].telegram.idBcd == s.id;
+      bool unknownId = !m.id && !(i < g_readings.size() && g_readings[i].ok);
+      if (idFromConfig || idFromReading || (unknownId && sharing == 0)) {
+        m.address = target;
+        if (!m.id) m.id = mbus::bcdToUint32(s.id);
+        changed = true;
       }
     }
     if (changed) {

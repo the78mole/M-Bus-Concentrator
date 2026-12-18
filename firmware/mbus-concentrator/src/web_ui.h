@@ -256,7 +256,7 @@ async function setAddress(i){const f=lastFound[i],inp=document.querySelector('#f
  msg.textContent='wird gesetzt …';document.querySelectorAll('#found button').forEach(b=>b.disabled=true);
  try{let r=await post('setaddress',{secondary:f.secondary,address:a,baud:f.baud});
   while(r.running){await new Promise(z=>setTimeout(z,700));r=await api('setaddress')}
-  await pollScan();loadCfg();const m=$('sa'+i);if(m)m.textContent=r.ok?'✓ Adresse '+a+' gesetzt':'Fehler: '+r.error}
+  await pollScan();loadCfg();const m=$('sa'+i);if(m)m.textContent=r.ok?'✓ Adresse '+a+' gesetzt':'Fehler: '+r.error+(a==0?' (manche Zähler lehnen Adresse 0, den Werkszustand, ab)':'')}
  catch(e){msg.textContent='Fehler: '+e.message;pollScan()}}
 $('found').addEventListener('click',async e=>{if(e.target.dataset.set!==undefined)return setAddress(e.target.dataset.set);
  const i=e.target.dataset.add;if(i===undefined)return;const f=lastFound[i];
