@@ -4,6 +4,7 @@
 #include <ImprovWiFiLibrary.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <ping/ping_sock.h>
 
 #include <algorithm>
 #include <vector>
@@ -153,8 +154,63 @@ void begin(const char *hostname) {
   }
 }
 
+// --- link watchdog ---------------------------------------------------------------
+// Seen with a UniFi U6-Pro at 3 m: the ESP stays associated (AP shows it connected), but
+// stops receiving (no ARP, no ping, AP falls back to 1 Mbps), and never notices. Every
+// 30 s the gateway is pinged; after 3 failed rounds in a row the link is rebuilt. Only
+// armed once the gateway has answered, so a gateway that ignores ping changes nothing.
+static const uint32_t PING_EVERY_MS = 30000;
+static const uint8_t PING_MAX_FAILS = 3;
+static esp_ping_handle_t pingSession = nullptr;
+static volatile int32_t pingReplies = -1;  // result of the finished session, -1 = running/none
+static uint32_t lastPing = 0;
+static uint8_t pingFails = 0;
+static bool gatewayAnswers = false;
+
+static void onPingEnd(esp_ping_handle_t h, void *) {
+  uint32_t replies = 0;
+  esp_ping_get_profile(h, ESP_PING_PROF_REPLY, &replies, sizeof(replies));
+  pingReplies = replies;
+}
+
+static void watchLink() {
+  if (pingSession && pingReplies >= 0) {
+    esp_ping_delete_session(pingSession);
+    pingSession = nullptr;
+    if (pingReplies > 0) {
+      gatewayAnswers = true;
+      pingFails = 0;
+    } else if (gatewayAnswers && ++pingFails >= PING_MAX_FAILS) {
+      Serial.println("wifi: gateway unreachable for 90 s while associated, rebuilding the link");
+      pingFails = 0;
+      gatewayAnswers = false;
+      WiFi.disconnect();
+      connectStrongest();
+    } else if (gatewayAnswers) {
+      Serial.printf("wifi: gateway did not answer (%u/%u)\n", pingFails, PING_MAX_FAILS);
+    }
+    pingReplies = -1;
+  }
+  if (pingSession || WiFi.status() != WL_CONNECTED || millis() - lastPing < PING_EVERY_MS) return;
+  lastPing = millis();
+  IPAddress gw = WiFi.gatewayIP();
+  esp_ping_config_t cfg = ESP_PING_DEFAULT_CONFIG();
+  IP_ADDR4(&cfg.target_addr, gw[0], gw[1], gw[2], gw[3]);
+  cfg.count = 3;
+  cfg.interval_ms = 300;
+  cfg.timeout_ms = 1000;
+  esp_ping_callbacks_t cbs = {};
+  cbs.on_ping_end = onPingEnd;
+  if (esp_ping_new_session(&cfg, &cbs, &pingSession) != ESP_OK) {
+    pingSession = nullptr;
+    return;
+  }
+  esp_ping_start(pingSession);
+}
+
 void loop() {
   improv.handleSerial();
+  watchLink();
   if (reconnectAt && millis() - reconnectAt > 500 && !apScanRunning) {
     reconnectAt = 0;
     Serial.println("wifi: reconnecting to the strongest AP");
