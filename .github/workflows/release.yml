@@ -1,8 +1,8 @@
 name: Release
 
 # Push a tag like v0.3.0 (or create a release with such a tag on GitHub): builds the
-# release firmware with that version and attaches it to the GitHub release (plus a copy
-# on GitHub Pages). The web UI offers these under Einstellungen -> Firmware-Update.
+# release firmware with that version and attaches it to the GitHub release, then
+# redeploys GitHub Pages (pages.yml), from where the web UI downloads it.
 on:
   push:
     tags: ["v*"]
@@ -10,6 +10,7 @@ on:
 permissions:
   contents: write
   pages: write
+  id-token: write
 
 defaults:
   run:
@@ -50,9 +51,7 @@ jobs:
         with:
           generate_release_notes: true
           files: dist/*
-      # copy for the web UI update (GitHub Pages sends CORS headers, release assets don't)
-      - name: Publish to GitHub Pages
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/pages-firmware.sh add "$GITHUB_WORKSPACE/dist/mbus-concentrator-$GITHUB_REF_NAME.bin"
+
+  pages:
+    needs: release
+    uses: ./.github/workflows/pages.yml

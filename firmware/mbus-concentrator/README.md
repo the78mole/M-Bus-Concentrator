@@ -158,8 +158,8 @@ into `config` automatically. After that, updates go over the network:
   publishes for the release asset and keeps the old firmware on a mismatch.
   Why not directly: release assets come without CORS headers (the browser may not
   read them), and the ESP32-S2 without PSRAM has too little RAM for TLS next to
-  the web server. So the workflows copy every image to the `gh-pages` branch
-  (`.github/scripts/pages-firmware.sh`). Releases come from
+  the web server. So after every release change `.github/workflows/pages.yml`
+  redeploys GitHub Pages (source: GitHub Actions) with the images of all releases. Releases come from
   `.github/workflows/release.yml` when a tag `v*` is pushed; the version is
   taken from the tag (`scripts/version.py`, else `git describe`). A new build
   takes a few minutes to appear on Pages.

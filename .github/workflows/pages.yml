@@ -1,0 +1,53 @@
+name: Pages
+
+# Publishes the firmware images of all GitHub releases (incl. PR pre-releases) on GitHub
+# Pages under fw/<asset>.bin. The web UI downloads them from there in the browser and
+# uploads them to the device: release assets carry no CORS headers, and the ESP32-S2
+# without PSRAM cannot download over HTTPS itself. The whole site is rebuilt from the
+# current releases each time, so deleted releases disappear from Pages as well.
+# Called by release.yml and pr-firmware.yml after they change a release.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Collect firmware images of all releases
+        run: |
+          set -euo pipefail
+          mkdir -p site/fw
+          for tag in $(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" --dir site/fw --pattern 'mbus-concentrator-*.bin' --clobber || true
+          done
+          rm -f site/fw/*factory*
+          ls -l site/fw
+          printf '<!doctype html><meta charset="utf-8"><title>M-Bus concentrator firmware</title><h1>Firmware images</h1><p>For the update in the device web UI.</p><ul>\n' > site/index.html
+          for f in site/fw/*.bin; do [ -e "$f" ] && n=$(basename "$f") && printf '<li><a href="fw/%s">%s</a></li>\n' "$n" "$n" >> site/index.html; done
+          echo '</ul>' >> site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
