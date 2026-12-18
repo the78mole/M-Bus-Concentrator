@@ -117,7 +117,7 @@ const id8=v=>String(v).padStart(8,'0');
 
 const NSRC={gateway:'Default-Gateway',server:'NTP-Server aus den Einstellungen'};
 function ntpText(n){if(!n)return '–';if(!n.synced)return n.error?'keine Antwort ('+n.error+')':'wartet auf erste Antwort';
- let s=n.server+' ('+NSRC[n.source]+'), Stratum '+n.stratum+', Abweichung '+n.offsetMs+' ms';if(status.time)s+=', vor '+dur(Math.max(0,status.time-n.lastSync));
+ let s=n.server+' ('+NSRC[n.source]+'), Stratum '+n.stratum+(n.stepped?', Uhr gestellt':', Abweichung '+n.offsetMs+' ms');if(status.time)s+=', vor '+dur(Math.max(0,status.time-n.lastSync));
  if(n.error)s+=' – Gateway antwortete nicht: '+n.error;return s}
 // ---- tabs
 function showTab(t){if(!$('t-'+t))t='overview';document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('act',e.id=='t-'+t));
