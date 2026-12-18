@@ -25,6 +25,44 @@ struct ApInfo {
 static std::vector<ApInfo> g_aps;
 static bool apScanRunning = false, apScanPending = false;
 static uint32_t apScanAt = 0;  // millis of the last finished scan, 0 = none
+static uint32_t reconnectAt = 0;  // millis of a pending reconnect request, 0 = none
+
+// Copies the scan results for our SSID into g_aps (strongest first) and frees the scan list.
+static void takeScanResults(int16_t n) {
+  g_aps.clear();
+  String own = g_ssid.length() ? g_ssid : WiFi.SSID();
+  for (int16_t i = 0; i < n; i++)
+    if (WiFi.SSID(i) == own) g_aps.push_back({WiFi.BSSIDstr(i), WiFi.channel(i), WiFi.RSSI(i)});
+  WiFi.scanDelete();
+  std::sort(g_aps.begin(), g_aps.end(), [](const ApInfo &a, const ApInfo &b) { return a.rssi > b.rssi; });
+  apScanAt = millis() | 1;
+  Serial.printf("wifi: AP scan found %u AP(s) for the SSID\n", (unsigned)g_aps.size());
+}
+
+static bool parseBssid(const String &s, uint8_t out[6]) {
+  unsigned v[6];
+  if (sscanf(s.c_str(), "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return false;
+  for (int i = 0; i < 6; i++) out[i] = (uint8_t)v[i];
+  return true;
+}
+
+// The IDF's "sort by signal" did not reliably pick the nearest AP (seen on the user's
+// two-AP network), so scan ourselves and connect to the strongest BSSID explicitly.
+// Blocks for the scan (~2-3 s); only called while not connected / on request.
+static void connectStrongest() {
+  WiFi.disconnect();
+  int16_t n = WiFi.scanNetworks(false, false);
+  takeScanResults(n < 0 ? 0 : n);
+  uint8_t bssid[6];
+  if (!g_aps.empty() && parseBssid(g_aps[0].bssid, bssid)) {
+    Serial.printf("wifi: connecting to %s ch %d (%d dBm)\n", g_aps[0].bssid.c_str(), (int)g_aps[0].channel,
+                  (int)g_aps[0].rssi);
+    WiFi.begin(g_ssid.c_str(), g_pass.c_str(), g_aps[0].channel, bssid);
+  } else {
+    WiFi.begin(g_ssid.c_str(), g_pass.c_str());
+  }
+  lastAttempt = millis();
+}
 
 static void storeCredentials(const char *ssid, const char *pass) {
   Preferences p;
@@ -56,8 +94,8 @@ void begin(const char *hostname) {
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(hostname);
-  // Default is a fast scan that joins the first AP with a matching SSID (lowest channel),
-  // not the strongest one. With several APs on the same SSID that can be a distant one.
+  // Default is a fast scan that joins the first AP with a matching SSID (lowest channel).
+  // Used for auto-reconnects; our own connects pick the BSSID explicitly (connectStrongest).
   WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
   WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
 
@@ -88,8 +126,7 @@ void begin(const char *hostname) {
   g_pass = pass;
   if (ssid.length()) {
     WiFi.setAutoReconnect(true);
-    WiFi.begin(ssid.c_str(), pass.c_str());
-    lastAttempt = millis();
+    connectStrongest();
   } else {
     Serial.println("wifi: no credentials, waiting for Improv provisioning on the serial port");
   }
@@ -97,20 +134,23 @@ void begin(const char *hostname) {
 
 void loop() {
   improv.handleSerial();
+  if (reconnectAt && millis() - reconnectAt > 500 && !apScanRunning) {
+    reconnectAt = 0;
+    Serial.println("wifi: reconnecting to the strongest AP");
+    connectStrongest();
+  }
   // The first association after a cold boot sometimes fails silently; auto-reconnect
   // only covers a lost connection, so retry explicitly until we are online.
   if (WiFi.status() != WL_CONNECTED && g_ssid.length() && millis() - lastAttempt > RETRY_MS) {
     Serial.printf("wifi: not connected (status %d), retrying\n", (int)WiFi.status());
-    WiFi.disconnect();
-    WiFi.begin(g_ssid.c_str(), g_pass.c_str());
-    lastAttempt = millis();
+    connectStrongest();
   }
   if (WiFi.status() == WL_CONNECTED && !mdnsStarted) {
     Serial.printf("wifi: connected, IP %s, http://%s.local/, AP %s ch %d, %d dBm\n", WiFi.localIP().toString().c_str(),
                   g_host.c_str(), WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), (int)WiFi.RSSI());
     if (MDNS.begin(g_host.c_str())) MDNS.addService("http", "tcp", 80);
     mdnsStarted = true;
-    apScanPending = true;  // fill the AP list once after the first connect
+    if (!apScanAt) apScanPending = true;  // fill the AP list if the connect did not scan
   }
   if (apScanPending && WiFi.status() == WL_CONNECTED && !apScanRunning) {
     apScanPending = false;
@@ -120,14 +160,7 @@ void loop() {
     int16_t n = WiFi.scanComplete();
     if (n != WIFI_SCAN_RUNNING) {
       apScanRunning = false;
-      g_aps.clear();
-      String own = g_ssid.length() ? g_ssid : WiFi.SSID();
-      for (int16_t i = 0; i < n; i++)
-        if (WiFi.SSID(i) == own) g_aps.push_back({WiFi.BSSIDstr(i), WiFi.channel(i), WiFi.RSSI(i)});
-      WiFi.scanDelete();
-      std::sort(g_aps.begin(), g_aps.end(), [](const ApInfo &a, const ApInfo &b) { return a.rssi > b.rssi; });
-      apScanAt = millis() | 1;
-      Serial.printf("wifi: AP scan found %u AP(s) for the SSID\n", (unsigned)g_aps.size());
+      takeScanResults(n);
     }
   }
 }
@@ -155,11 +188,7 @@ void apsJson(JsonObject out) {
 
 void reconnect() {
   if (g_ssid.isEmpty()) return;
-  Serial.println("wifi: reconnecting to the strongest AP");
-  WiFi.disconnect();
-  WiFi.begin(g_ssid.c_str(), g_pass.c_str());
-  lastAttempt = millis();
-  apScanPending = true;
+  reconnectAt = millis() | 1;  // done in loop(), after the HTTP response has gone out
 }
 
 bool connected() { return WiFi.status() == WL_CONNECTED; }

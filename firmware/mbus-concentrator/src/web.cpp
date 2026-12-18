@@ -131,9 +131,8 @@ void begin() {
     sendJson("{\"ok\":true}");
   });
   server.on("/api/wifi/reconnect", HTTP_POST, [] {
+    wifisetup::reconnect();  // runs in loop() after this response
     sendJson("{\"ok\":true}");
-    delay(200);
-    wifisetup::reconnect();
   });
   server.on("/api/ntp/sync", HTTP_POST, [] { ntpclient::requestSync(); sendJson("{\"ok\":true}"); });
   server.on("/api/poll", HTTP_POST, [] { app::requestPoll(); sendJson("{\"ok\":true}"); });
