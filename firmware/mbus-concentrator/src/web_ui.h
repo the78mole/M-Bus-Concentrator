@@ -65,7 +65,9 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <section><h2>Netzwerk</h2><table class="kv"><tbody>
 <tr><td>SSID</td><td id="iSsid">–</td></tr><tr><td>Signal</td><td id="iRssi">–</td></tr><tr><td>Access Point</td><td id="iAp">–</td></tr>
 <tr><td>IP-Adresse</td><td id="iIp">–</td></tr><tr><td>Hostname</td><td id="iHost">–</td></tr>
-<tr><td>MAC</td><td id="iMac">–</td></tr></tbody></table></section>
+<tr><td>MAC</td><td id="iMac">–</td></tr></tbody></table>
+<h3>Access Points dieser SSID</h3><table><thead><tr><th>BSSID</th><th class="num">Kanal</th><th class="num">Signal</th></tr></thead><tbody id="aps"><tr><td colspan="3" class="mut">–</td></tr></tbody></table>
+<p><button id="bApScan" class="sec">Neu suchen</button> <button id="bApRe" class="sec">Stärksten AP wählen</button></p><p id="apMsg" class="mut"></p></section>
 <section><h2>System</h2><table class="kv"><tbody>
 <tr><td>Firmware</td><td id="iVer">–</td></tr><tr><td>ESP-IDF</td><td id="iSdk">–</td></tr>
 <tr><td>Laufzeit</td><td id="iUp">–</td></tr><tr><td>Uhrzeit</td><td id="iTime">–</td></tr>
@@ -143,6 +145,12 @@ async function loadInfo(){try{const i=await api('info');$('sWifi').textContent=i
  $('iChip').textContent=i.chip+' Rev. '+i.chipRev+', '+i.cpuMHz+' MHz';$('iFlash').textContent=bytes(i.flash)+', Firmware '+bytes(i.sketch)+' (frei '+bytes(i.sketchFree)+')';
  $('iRam').textContent='Heap '+bytes(status.heap||0)+' von '+bytes(i.heapSize)+(i.psram?', PSRAM '+bytes(i.psramFree)+' von '+bytes(i.psram):'');
  $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iAp').textContent=(i.bssid||'–')+(i.channel?', Kanal '+i.channel:'');$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;$('iSdk').textContent=i.sdk}catch(e){}}
+
+async function loadAps(){try{const a=await api('wifi/aps');
+ $('aps').innerHTML=a.aps.length?a.aps.map(x=>'<tr'+(x.connected?' style="font-weight:600"':'')+'><td style="white-space:nowrap">'+(x.connected?'<span class="ok" title="verbunden">●</span> ':'<span style="visibility:hidden">●</span> ')+esc(x.bssid)+'</td><td class="num">'+x.channel+'</td><td class="num" style="white-space:nowrap">'+x.rssi+' dBm</td></tr>').join(''):'<tr><td colspan="3" class="mut">'+(a.scanning?'Suche läuft …':'keine gefunden')+'</td></tr>';
+ $('apMsg').innerHTML=a.scanning?'Suche läuft …':(a.age!=null?'<span class="ok">●</span> = verbunden, Stand: vor '+dur(a.age):'');if(a.scanning)setTimeout(loadAps,1500)}catch(e){}}
+$('bApScan').onclick=async()=>{try{await post('wifi/aps');$('apMsg').textContent='Suche läuft …';setTimeout(loadAps,2500)}catch(e){$('apMsg').textContent='Fehler: '+e.message}};
+$('bApRe').onclick=async()=>{try{await post('wifi/reconnect')}catch(e){}$('apMsg').textContent='Verbindet neu, die Seite ist einige Sekunden nicht erreichbar …';setTimeout(()=>{loadInfo();loadAps()},12000)};
 
 // ---- meters
 async function loadReadings(){try{readingsList=await api('readings')}catch(e){return}
@@ -284,7 +292,7 @@ $('found').addEventListener('click',async e=>{if(e.target.dataset.set!==undefine
 scanHead('primary');
 
 showTab(location.hash.slice(1)||'overview');
-loadStatus().then(loadInfo);loadCfg();pollScan();
+loadStatus().then(loadInfo).then(loadAps);loadCfg();pollScan();
 setInterval(()=>{if(!document.hidden)loadStatus()},3000);setInterval(loadInfo,30000);
 setInterval(()=>{if(!document.hidden&&readingsList.length)renderMeters()},30000);
 </script></body></html>)HTML";

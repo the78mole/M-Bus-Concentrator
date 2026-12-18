@@ -142,6 +142,9 @@ Values are only collected while the page is open.
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
 | POST | `/api/poll` | poll all meters now |
+| GET | `/api/wifi/aps` | APs with the configured SSID from the last scan (BSSID, channel, RSSI, connected) |
+| POST | `/api/wifi/aps` | scan for APs in the background (~2–3 s, briefly disturbs WiFi) |
+| POST | `/api/wifi/reconnect` | reconnect, picking the strongest AP of the SSID |
 | POST | `/api/ntp/sync` | sync the clock now |
 | GET/POST | `/api/scan` | scan state / start scan `{"from":0,"to":250,"bauds":[2400]}` or secondary scan `{"mode":"secondary","baud":2400}` |
 | GET/POST | `/api/setaddress` | write a new primary address `{"secondary":"71748504A7320704","address":5,"baud":2400}`, then poll GET for the result |

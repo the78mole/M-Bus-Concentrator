@@ -4,6 +4,8 @@
 #include <WebServer.h>
 #include <WiFi.h>
 
+#include "wifi_setup.h"
+
 #include "app.h"
 #include "ntp_client.h"
 #include "web_ui.h"
@@ -117,6 +119,22 @@ void begin() {
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/readings", HTTP_GET, handleReadings);
+  server.on("/api/wifi/aps", HTTP_GET, [] {
+    JsonDocument d;
+    wifisetup::apsJson(d.to<JsonObject>());
+    String s;
+    serializeJson(d, s);
+    sendJson(s);
+  });
+  server.on("/api/wifi/aps", HTTP_POST, [] {
+    if (!wifisetup::startApScan()) return sendError("scan failed");
+    sendJson("{\"ok\":true}");
+  });
+  server.on("/api/wifi/reconnect", HTTP_POST, [] {
+    sendJson("{\"ok\":true}");
+    delay(200);
+    wifisetup::reconnect();
+  });
   server.on("/api/ntp/sync", HTTP_POST, [] { ntpclient::requestSync(); sendJson("{\"ok\":true}"); });
   server.on("/api/poll", HTTP_POST, [] { app::requestPoll(); sendJson("{\"ok\":true}"); });
   server.on("/api/scan", HTTP_GET, [] { sendJson(app::scanJson()); });
