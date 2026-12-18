@@ -151,6 +151,13 @@ the first USB flash with the new table keeps WiFi and moves the old settings
 into `config` automatically. After that, updates go over the network:
 
 * Web UI: *Einstellungen → Firmware-Update*, select `firmware.bin`.
+* GitHub releases: the settings list the releases of this repository (newest
+  first, latest preselected). The browser only fetches the list; the device
+  downloads the `.bin` asset itself over HTTPS (GitHub sends no CORS headers for
+  assets), checked against the root CAs in `src/github_ca.h`. Polling pauses
+  meanwhile because TLS needs ~40 kB RAM. Releases come from
+  `.github/workflows/release.yml` when a tag `v*` is pushed; the version is
+  taken from the tag (`scripts/version.py`, else `git describe`).
 * PlatformIO: `WEB_PASSWORD=… pio run -e ota -t upload` (uploads to
   `mbus-concentrator.local`; the password only if one is set).
 
@@ -173,6 +180,8 @@ The connection is plain HTTP, so the password can be sniffed on the WLAN.
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
 | POST | `/api/poll` | poll all meters now |
 | POST | `/api/ota` | multipart upload of `firmware.bin` into the inactive OTA slot, reboots on success |
+| POST | `/api/ota/github` | `{"url":"https://github.com/…/releases/download/…/x.bin"}`: device downloads and installs the release asset |
+| GET | `/api/ota/github` | download state: `state` (idle/download/done/error), `done`, `total`, `error` |
 | POST | `/api/auth` | `{"password":"…"}` sets the web UI password (empty = no protection), `{"publicRead":true}` leaves status/readings readable without it |
 | GET | `/api/wifi/aps` | APs with the configured SSID from the last scan (BSSID, channel, RSSI, connected) |
 | POST | `/api/wifi/aps` | scan for APs in the background (~2–3 s, briefly disturbs WiFi) |

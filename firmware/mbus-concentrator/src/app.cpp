@@ -306,8 +306,15 @@ static void doPoll() {
   polling = false;
 }
 
+static volatile bool g_paused = false;
+void setPaused(bool paused) { g_paused = paused; }
+
 static void worker(void *) {
   for (;;) {
+    if (g_paused) {
+      vTaskDelay(pdMS_TO_TICKS(200));
+      continue;
+    }
     if (setAddrRequested) {
       doSetAddress();
     } else if (scanRequested) {

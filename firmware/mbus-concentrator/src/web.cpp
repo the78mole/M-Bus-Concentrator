@@ -11,6 +11,7 @@
 
 #include "app.h"
 #include "auth.h"
+#include "github_ota.h"
 #include "ntp_client.h"
 #include "web_ui.h"
 
@@ -190,6 +191,20 @@ void begin() {
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/auth", HTTP_POST, handleAuth);
   server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
+  server.on("/api/ota/github", HTTP_POST, [] {
+    JsonDocument d;
+    if (deserializeJson(d, server.arg("plain"))) return sendError("invalid JSON");
+    String err;
+    if (!githubota::start(d["url"] | "", err)) return sendError(err, 409);
+    sendJson("{\"ok\":true}");
+  });
+  server.on("/api/ota/github", HTTP_GET, [] {
+    JsonDocument d;
+    githubota::statusJson(d.to<JsonObject>());
+    String s;
+    serializeJson(d, s);
+    sendJson(s);
+  });
   server.on("/api/readings", HTTP_GET, handleReadings);
   server.on("/api/wifi/aps", HTTP_GET, [] {
     JsonDocument d;

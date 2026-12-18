@@ -29,7 +29,7 @@ input,select{font:inherit;padding:.3rem .45rem;border:1px solid var(--bd);border
 input[type=number]{width:6em}.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:.6rem}
 .ok{color:var(--ok)}.err{color:var(--err)}.mut{color:var(--mut)}
 input.pa{width:4.5rem}.bar{height:8px;background:var(--bd);border-radius:4px;overflow:hidden;flex:1;min-width:120px}.bar div{height:100%;background:var(--acc);width:0}
-details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:.8rem;word-break:break-all}
+a{color:var(--acc)}details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:.8rem;word-break:break-all}
 .panel{border:1px solid var(--bd);border-radius:8px;margin-bottom:.6rem;background:var(--card)}
 .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;padding:.55rem .8rem;cursor:pointer;user-select:none}
 .ph:hover{background:var(--bg)}.chev{display:inline-block;width:1em;color:var(--mut);transition:transform .15s}.open .chev{transform:rotate(90deg)}
@@ -111,6 +111,9 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <p id="pwMsg" class="mut"></p>
 <div class="mut" style="font-size:.85rem" data-t="pwHint"></div></section>
 <section><h2 data-t="otaHead"></h2><p><span data-t="otaRunning"></span> <b id="otaVer">–</b></p>
+<div class="row"><span data-t="ghRelease"></span> <select id="ghRel" style="min-width:16rem"></select> <button id="bGh" data-t="ghInstall" disabled></button> <a id="ghNotes" target="_blank" rel="noopener" data-t="ghNotes"></a></div>
+<div class="row"><div class="bar"><div id="ghProg"></div></div><span id="ghMsg" class="mut"></span></div>
+<p class="mut" style="font-size:.85rem" data-t="otaManual"></p>
 <div class="row"><input type="file" id="otaFile" accept=".bin"><button id="bOta" data-t="otaGo"></button></div>
 <div class="row" style="margin-top:.6rem"><div class="bar"><div id="otaProg"></div></div><span id="otaMsg" class="mut"></span></div>
 <div class="mut" style="font-size:.85rem" data-th="otaHint"></div></section>
@@ -133,7 +136,7 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  access:'Zugangsschutz',state:'Status:',pwNew:'Neues Passwort',pwRepeat:'Wiederholen',pwSet:'Passwort setzen',pwOff:'Schutz entfernen',pubRead:'Status und Messwerte ohne Passwort lesbar (für Home Assistant o. Ä.)',
  pwHint:'Benutzername „admin“. Das Gerät speichert nur einen gesalzenen Hash. Passwort vergessen: BOOT-Taste am Board 5 s gedrückt halten, dann ist der Schutz entfernt. Die Verbindung ist unverschlüsseltes HTTP, das Passwort ist im WLAN also mitlesbar.',
  otaHead:'Firmware-Update',otaRunning:'Laufende Firmware:',otaGo:'Hochladen und neu starten',
- otaHint:'Die Datei <code>firmware.bin</code> (aus <code>.pio/build/&lt;env&gt;/</code> bzw. dem Release) wird in den zweiten Firmware-Slot geschrieben. Erst wenn sie vollständig und gültig ist, startet das Gerät damit neu; sonst läuft die bisherige Firmware weiter. Die Konfiguration bleibt erhalten.',
+ otaHint:'Die Firmware (Release-Asset bzw. <code>firmware.bin</code> aus <code>.pio/build/&lt;env&gt;/</code>) wird in den zweiten Firmware-Slot geschrieben. Erst wenn sie vollständig und gültig ist, startet das Gerät damit neu; sonst läuft die bisherige Firmware weiter. Die Konfiguration bleibt erhalten.',
  device:'Gerät',language:'Sprache',langAuto:'Automatisch (Browser)',reboot:'Neu starten',rebootHint:'Der Verlauf der Diagramme liegt im Browser und bleibt beim Neustart erhalten.',
  overload:'ÜBERLAST',scanRunning:'Scan läuft',pollRunning:'Abfrage läuft',running:'läuft',notSynced:'nicht synchronisiert',noConn:'keine Verbindung',
  duty:'{0} % (Abfragelauf Ø {1} s, zuletzt {2} s, {3})',run1:'1 Lauf',runN:'{0} Läufe',noRun:'noch kein Abfragelauf',
@@ -157,7 +160,8 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  adoptSecT:'Abfrage per Sekundäradresse, unabhängig von der Primäradresse',adoptSec:'Sekundär',adoptPriT:'Abfrage per Primäradresse {0}',adoptPri:'Primär',noResults:'Keine Ergebnisse.',
  range250:'0 bis 250',takenBy:'schon vergeben an {0}',setting:'wird gesetzt …',addrSet:'✓ Adresse {0} gesetzt',addr0:' (manche Zähler lehnen Adresse 0, den Werkszustand, ab)',
  dupPrimary:'Primäradresse {0} ist mehrfach vergeben, erst mit „Setzen“ eindeutig machen.',already:'{0} ist schon konfiguriert.',alreadyAddr:'Adresse {0} ist schon konfiguriert.',
- meter:'Zähler',adoptedSec:'Zähler per Sekundäradresse übernommen und gespeichert.',adoptedPri:'Zähler per Primäradresse {0} übernommen und gespeichert.'},
+ meter:'Zähler',adoptedSec:'Zähler per Sekundäradresse übernommen und gespeichert.',adoptedPri:'Zähler per Primäradresse {0} übernommen und gespeichert.',
+ ghRelease:'Release von GitHub:',ghInstall:'Installieren',ghNotes:'Release-Notes',ghLatest:'neueste',ghPre:'Vorabversion',ghInstalled:'installiert',ghLoading:'lade Releases …',ghNone:'Noch keine Releases mit Firmware auf GitHub.',ghOffline:'GitHub nicht erreichbar ({0}). Der Browser braucht Internetzugang für die Liste.',ghConfirm:'Firmware {0} von GitHub installieren? Das Gerät lädt sie selbst herunter und startet danach neu.',ghStarting:'Gerät lädt herunter …',ghProgress:'Gerät lädt herunter … {0} %',ghDone:'Installiert, das Gerät startet neu …',otaManual:'Oder eine Firmware-Datei von Hand hochladen:'},
 en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'Meters',tabSettings:'Settings',
  hw:'Hardware',hwBoard:'Controller board',hwFlash:'Flash / firmware',hwRam:'RAM (free)',hwMaster:'M-Bus master',hwMasterV:'TTL to M-Bus module, approx. 27 V idle level, VIN from 5 V (USB)',
  hwLed:'Status LED (GPIO18)',hwLedV:'green = ok, yellow = no WiFi, red = overload, flickering blue = M-Bus traffic',
@@ -170,7 +174,7 @@ en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'
  access:'Access protection',state:'State:',pwNew:'New password',pwRepeat:'Repeat',pwSet:'Set password',pwOff:'Remove protection',pubRead:'Status and readings readable without password (for Home Assistant etc.)',
  pwHint:'User name “admin”. The device stores only a salted hash. Forgot the password: hold the BOOT button on the board for 5 s to remove the protection. The connection is unencrypted HTTP, so the password can be sniffed on the WiFi.',
  otaHead:'Firmware update',otaRunning:'Running firmware:',otaGo:'Upload and restart',
- otaHint:'The file <code>firmware.bin</code> (from <code>.pio/build/&lt;env&gt;/</code> or the release) is written to the second firmware slot. The device only restarts with it once it is complete and valid; otherwise the current firmware keeps running. The configuration is kept.',
+ otaHint:'The firmware (release asset or <code>firmware.bin</code> from <code>.pio/build/&lt;env&gt;/</code>) is written to the second firmware slot. The device only restarts with it once it is complete and valid; otherwise the current firmware keeps running. The configuration is kept.',
  device:'Device',language:'Language',langAuto:'Automatic (browser)',reboot:'Restart',rebootHint:'The chart history lives in the browser and survives a restart.',
  overload:'OVERLOAD',scanRunning:'scanning',pollRunning:'polling',running:'running',notSynced:'not synchronised',noConn:'no connection',
  duty:'{0} % (poll run avg {1} s, last {2} s, {3})',run1:'1 run',runN:'{0} runs',noRun:'no poll run yet',
@@ -194,7 +198,8 @@ en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'
  adoptSecT:'Read via secondary address, independent of the primary address',adoptSec:'Secondary',adoptPriT:'Read via primary address {0}',adoptPri:'Primary',noResults:'No results.',
  range250:'0 to 250',takenBy:'already used by {0}',setting:'setting …',addrSet:'✓ address {0} set',addr0:' (some meters refuse address 0, the factory default)',
  dupPrimary:'Primary address {0} is used more than once, make it unique with “Set” first.',already:'{0} is already configured.',alreadyAddr:'Address {0} is already configured.',
- meter:'Meter',adoptedSec:'Meter added via secondary address and saved.',adoptedPri:'Meter added via primary address {0} and saved.'}};
+ meter:'Meter',adoptedSec:'Meter added via secondary address and saved.',adoptedPri:'Meter added via primary address {0} and saved.',
+ ghRelease:'Release from GitHub:',ghInstall:'Install',ghNotes:'Release notes',ghLatest:'latest',ghPre:'pre-release',ghInstalled:'installed',ghLoading:'loading releases …',ghNone:'No releases with firmware on GitHub yet.',ghOffline:'GitHub not reachable ({0}). The browser needs internet access for the list.',ghConfirm:'Install firmware {0} from GitHub? The device downloads it itself and restarts afterwards.',ghStarting:'Device is downloading …',ghProgress:'Device is downloading … {0} %',ghDone:'Installed, the device is restarting …',otaManual:'Or upload a firmware file by hand:'}};
 const LANG_NAMES={de:'Deutsch',en:'English'};
 function pickLang(){const s=localStorage.getItem('lang');if(L[s])return s;for(const l of navigator.languages||[navigator.language||'']){const b=l.slice(0,2).toLowerCase();if(L[b])return b}return 'en'}
 let lang=pickLang();
@@ -356,6 +361,26 @@ $('bOta').onclick=()=>{const f=$('otaFile').files[0];if(!f){$('otaMsg').textCont
  x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);$('otaProg').style.width=p+'%';$('otaMsg').textContent=t('otaProgress',p)}};
  x.onload=()=>{if(x.status==200){$('otaMsg').textContent=t('otaDone');setTimeout(()=>location.reload(),15000)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$('otaMsg').textContent=t('error',m);$('bOta').disabled=false}};
  x.onerror=()=>{$('otaMsg').textContent=t('connLost');$('bOta').disabled=false};x.send(fd)};
+// ---- firmware from GitHub releases: the browser lists them, the device downloads the asset itself
+const REPO='the78mole/M-Bus-Concentrator';let releases=[];
+async function loadReleases(){$('ghMsg').textContent=t('ghLoading');
+ try{const r=await fetch('https://api.github.com/repos/'+REPO+'/releases?per_page=30');if(!r.ok)throw new Error(r.status);
+  releases=(await r.json()).filter(x=>!x.draft).map(x=>({tag:x.tag_name,date:x.published_at||x.created_at,pre:x.prerelease,notes:x.html_url,
+   asset:(x.assets||[]).find(a=>/\.bin$/.test(a.name)&&!/factory/.test(a.name))})).filter(x=>x.asset).sort((a,b)=>b.date.localeCompare(a.date));
+  renderReleases()}catch(e){releases=[];$('ghRel').innerHTML='';$('bGh').disabled=true;$('ghMsg').textContent=t('ghOffline',e.message)}}
+function renderReleases(){if(!releases.length){$('ghRel').innerHTML='';$('bGh').disabled=true;$('ghMsg').textContent=t('ghNone');return}
+ const latest=releases.find(x=>!x.pre)||releases[0],cur=String(status.version||'').replace(/^v/,'');
+ $('ghRel').innerHTML=releases.map((x,i)=>{const tags=[x==latest?t('ghLatest'):'',x.pre?t('ghPre'):'',x.tag.replace(/^v/,'')==cur?t('ghInstalled'):''].filter(Boolean);
+  return '<option value="'+i+'"'+(x==latest?' selected':'')+'>'+esc(x.tag)+' · '+new Date(x.date).toLocaleDateString(loc())+(tags.length?' ('+tags.join(', ')+')':'')+'</option>'}).join('');
+ $('bGh').disabled=false;$('ghMsg').textContent='';ghNotes()}
+function ghNotes(){const x=releases[$('ghRel').value];$('ghNotes').href=x?x.notes:'#'}
+$('ghRel').onchange=ghNotes;
+$('bGh').onclick=async()=>{const x=releases[$('ghRel').value];if(!x||!confirm(t('ghConfirm',x.tag)))return;
+ try{await post('ota/github',{url:x.asset.browser_download_url});$('bGh').disabled=true;$('ghMsg').textContent=t('ghStarting');pollGh()}catch(e){$('ghMsg').textContent=t('error',e.message)}};
+async function pollGh(){let st;try{st=await api('ota/github')}catch(e){setTimeout(pollGh,1500);return}
+ if(st.state=='download'){const p=st.total?Math.round(st.done*100/st.total):0;$('ghProg').style.width=p+'%';$('ghMsg').textContent=t('ghProgress',p);setTimeout(pollGh,1000)}
+ else if(st.state=='done'){$('ghProg').style.width='100%';$('ghMsg').textContent=t('ghDone');setTimeout(()=>location.reload(),20000)}
+ else if(st.state=='error'){$('ghMsg').textContent=t('error',st.error||'?');$('bGh').disabled=false}}
 $('bReboot').onclick=async()=>{if(!confirm(t('rebootQ')))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
 
 // ---- scan
@@ -399,11 +424,11 @@ $('found').addEventListener('click',async e=>{if(e.target.dataset.set!==undefine
  if(bySec)m.secondary=f.secondary;cfg.meters.push(m);
  try{cfg=await post('config',cfg);renderCfg();$('scanMsg').textContent=bySec?t('adoptedSec'):t('adoptedPri',f.address);setTimeout(loadReadings,1500)}catch(err){$('scanMsg').textContent=t('error',err.message)}});
 scanHead('primary');
-$('lang').onchange=e=>{if(e.target.value)localStorage.setItem('lang',e.target.value);else localStorage.removeItem('lang');lang=pickLang();applyI18n();scanHead(smode());renderMeters();renderCfg();if(lastScan.found)renderScan(lastScan);loadStatus();loadInfo();loadAps()};
+$('lang').onchange=e=>{if(e.target.value)localStorage.setItem('lang',e.target.value);else localStorage.removeItem('lang');lang=pickLang();applyI18n();scanHead(smode());renderMeters();renderCfg();if(lastScan.found)renderScan(lastScan);loadStatus();loadInfo();loadAps();renderReleases()};
 applyI18n();
 
 showTab(location.hash.slice(1)||'overview');
-loadStatus().then(loadInfo).then(loadAps);loadCfg();pollScan();
+loadStatus().then(loadInfo).then(loadAps).then(loadReleases);loadCfg();pollScan();
 setInterval(()=>{if(!document.hidden)loadStatus()},3000);setInterval(loadInfo,30000);
 setInterval(()=>{if(!document.hidden&&readingsList.length)renderMeters()},30000);
 </script></body></html>)HTML";

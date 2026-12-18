@@ -47,6 +47,8 @@ String scanJson();
 
 // polling
 void requestPoll();
+// Holds the bus worker (no polls, scans) while e.g. a TLS download needs the RAM.
+void setPaused(bool paused);
 size_t meterCount();
 // One meter of /api/readings (decoded on demand from the stored raw frames).
 bool readingJson(size_t index, JsonDocument &doc);

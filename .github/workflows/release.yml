@@ -1,0 +1,51 @@
+name: Release
+
+# Push a tag like v0.3.0 (or create a release with such a tag on GitHub): builds the
+# release firmware with that version and attaches it to the GitHub release. The web UI
+# offers these assets under Einstellungen -> Firmware-Update.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: firmware/mbus-concentrator
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-esp32-${{ hashFiles('firmware/mbus-concentrator/platformio.ini') }}
+      - run: pip install "platformio>=6.2.0" esptool
+      - run: pio test -e native
+      - name: Build
+        env:
+          FW_VERSION: ${{ github.ref_name }}
+        run: pio run -e release
+      - name: Collect assets
+        run: |
+          set -e
+          out="$GITHUB_WORKSPACE/dist"; mkdir -p "$out"
+          b=.pio/build/release; v="${GITHUB_REF_NAME}"
+          # app image for OTA (web UI / GitHub update)
+          cp "$b/firmware.bin" "$out/mbus-concentrator-$v.bin"
+          # complete image (bootloader, partitions, app) for a USB flash at offset 0x0
+          python -m esptool --chip esp32s2 merge_bin -o "$out/mbus-concentrator-$v-factory.bin" \
+            0x1000 "$b/bootloader.bin" 0x8000 "$b/partitions.bin" \
+            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+            0x10000 "$b/firmware.bin"
+          cd "$out" && sha256sum * > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: dist/*
