@@ -86,19 +86,23 @@ void setPublicRead(bool on) {
   store();
 }
 
-bool check(WebServer &server) {
+bool allowed(WebServer &server) {
   if (!enabled()) return true;
   if (g_publicRead && server.method() == HTTP_GET)
     for (const char *path : PUBLIC_PATHS)
       if (server.uri() == path) return true;
-  bool ok = server.authenticate([](HTTPAuthMethod mode, String user, String params[]) -> String * {
+  return server.authenticate([](HTTPAuthMethod mode, String user, String params[]) -> String * {
     // Basic Auth hands us the entered password in params[0]; return it only if its hash matches.
     if (mode != BASIC_AUTH || params == nullptr) return nullptr;
     bool match = user.equalsConstantTime(USER) && hashOf(g_salt, params[0]).equalsConstantTime(g_hash);
     return match ? new String(params[0]) : nullptr;
   });
-  if (!ok) server.requestAuthentication(BASIC_AUTH, "M-Bus Concentrator", "{\"error\":\"password required\"}");
-  return ok;
+}
+
+bool check(WebServer &server) {
+  if (allowed(server)) return true;
+  server.requestAuthentication(BASIC_AUTH, "M-Bus Concentrator", "{\"error\":\"password required\"}");
+  return false;
 }
 
 void pollResetButton() {

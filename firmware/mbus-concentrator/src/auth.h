@@ -12,6 +12,8 @@ bool publicRead();  // GET /api/status and /api/readings without password
 // Empty password removes the protection.
 bool setPassword(const String &pw);
 void setPublicRead(bool on);
+// true when the request may pass (sends nothing).
+bool allowed(WebServer &server);
 // true when the request may pass; otherwise a 401 has been sent.
 bool check(WebServer &server);
 // Clears the password when the BOOT button (GPIO0) is held for 5 s. Call from loop().

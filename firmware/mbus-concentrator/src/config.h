@@ -1,4 +1,4 @@
-// Persistent configuration (NVS via Preferences), stored as JSON.
+// Persistent configuration (own NVS partition "config" via Preferences), JSON per entry.
 #pragma once
 #include <Arduino.h>
 #include <vector>

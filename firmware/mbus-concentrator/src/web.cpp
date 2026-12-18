@@ -3,6 +3,8 @@
 #include <ArduinoJson.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <Update.h>
+#include <esp_ota_ops.h>
 #include <nvs.h>
 
 #include "wifi_setup.h"
@@ -100,12 +102,19 @@ static void handleInfo() {
   d["bssid"] = WiFi.BSSIDstr();
   d["channel"] = WiFi.channel();
   d["mac"] = WiFi.macAddress();
+  d["version"] = FW_VERSION;
   d["authEnabled"] = auth::enabled();
-  nvs_stats_t st;
-  if (nvs_get_stats(NULL, &st) == ESP_OK) {  // entries of 32 bytes in the default "nvs" partition
-    d["nvsUsed"] = st.used_entries;
-    d["nvsTotal"] = st.total_entries;
+  // NVS usage in entries of 32 bytes: "nvs" (WiFi, system, password) and "config" (meters)
+  static const char *const NVS_PARTS[] = {"nvs", "config"};
+  for (const char *part : NVS_PARTS) {
+    nvs_stats_t st;
+    if (nvs_get_stats(part, &st) != ESP_OK) continue;
+    JsonObject o = d["nvs"][part].to<JsonObject>();
+    o["used"] = st.used_entries;
+    o["total"] = st.total_entries;
   }
+  const esp_partition_t *running = esp_ota_get_running_partition();
+  if (running) d["partition"] = running->label;
   d["publicRead"] = auth::publicRead();
   d["hostname"] = WiFi.getHostname();
   d["chip"] = ESP.getChipModel();
@@ -137,12 +146,50 @@ static void handleAuth() {
            (auth::publicRead() ? "true" : "false") + "}");
 }
 
+// --- OTA: firmware upload into the inactive app slot, then reboot ------------------
+static String g_otaError;
+static bool g_otaDenied = false;
+
+// Runs while the body arrives, i.e. before the auth middleware: check the password here.
+static void handleOtaUpload() {
+  HTTPUpload &u = server.upload();
+  if (u.status == UPLOAD_FILE_START) {
+    g_otaError = "";
+    g_otaDenied = !auth::allowed(server);
+    if (g_otaDenied) return;
+    Serial.printf("ota: receiving %s\n", u.filename.c_str());
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) g_otaError = Update.errorString();
+  } else if (g_otaDenied || g_otaError.length()) {
+    return;
+  } else if (u.status == UPLOAD_FILE_WRITE) {
+    if (Update.write(u.buf, u.currentSize) != u.currentSize) g_otaError = Update.errorString();
+  } else if (u.status == UPLOAD_FILE_END) {
+    if (!Update.end(true)) g_otaError = Update.errorString();
+    else Serial.printf("ota: %u bytes written, rebooting\n", (unsigned)u.totalSize);
+  } else if (u.status == UPLOAD_FILE_ABORTED) {
+    Update.abort();
+    g_otaError = "upload aborted";
+  }
+}
+
+static void handleOtaDone() {
+  if (g_otaDenied) return;  // the middleware has already answered 401
+  if (g_otaError.length() || !Update.isFinished()) {
+    if (Update.isRunning()) Update.abort();
+    return sendError("update failed: " + (g_otaError.length() ? g_otaError : String("no data")), 500);
+  }
+  sendJson("{\"ok\":true}");
+  delay(500);
+  ESP.restart();
+}
+
 void begin() {
   server.addMiddleware([](WebServer &s, Middleware::Callback next) { return auth::check(s) ? next() : true; });
   server.on("/", HTTP_GET, [] { server.send(200, "text/html; charset=utf-8", INDEX_HTML); });
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/auth", HTTP_POST, handleAuth);
+  server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   server.on("/api/readings", HTTP_GET, handleReadings);
   server.on("/api/wifi/aps", HTTP_GET, [] {
     JsonDocument d;

@@ -57,7 +57,7 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <tr><td>Chip</td><td id="iChip">–</td></tr>
 <tr><td>Flash / Firmware</td><td id="iFlash">–</td></tr>
 <tr><td>RAM (frei)</td><td id="iRam">–</td></tr>
-<tr><td>NVS (Konfiguration)</td><td id="iNvs">–</td></tr>
+<tr><td>NVS</td><td id="iNvs">–</td></tr>
 <tr><td>M-Bus-Master</td><td>TTL-zu-M-Bus-Modul, ca. 27 V Ruhepegel, VIN aus 5 V (USB)</td></tr>
 <tr><td>UART</td><td>GPIO12 TX → TXD, GPIO13 RX ← RXD, 8E1</td></tr>
 <tr><td>OVERLOAD (GPIO14)</td><td id="iOvl">–</td></tr>
@@ -110,6 +110,10 @@ Baudrate <label><input type="checkbox" class="bd" value="300"> 300</label>
 <label style="display:block;margin-top:.6rem"><input type="checkbox" id="pubRead"> Status und Messwerte ohne Passwort lesbar (für Home Assistant o. Ä.)</label>
 <p id="pwMsg" class="mut"></p>
 <div class="mut" style="font-size:.85rem">Benutzername „admin“. Das Gerät speichert nur einen gesalzenen Hash. Passwort vergessen: BOOT-Taste am Board 5 s gedrückt halten, dann ist der Schutz entfernt. Die Verbindung ist unverschlüsseltes HTTP, das Passwort ist im WLAN also mitlesbar.</div></section>
+<section><h2>Firmware-Update</h2><p>Laufende Firmware: <b id="otaVer">–</b></p>
+<div class="row"><input type="file" id="otaFile" accept=".bin"><button id="bOta">Hochladen und neu starten</button></div>
+<div class="row" style="margin-top:.6rem"><div class="bar"><div id="otaProg"></div></div><span id="otaMsg" class="mut"></span></div>
+<div class="mut" style="font-size:.85rem">Die Datei <code>firmware.bin</code> (aus <code>.pio/build/&lt;env&gt;/</code> bzw. dem Release) wird in den zweiten Firmware-Slot geschrieben. Erst wenn sie vollständig und gültig ist, startet das Gerät damit neu; sonst läuft die bisherige Firmware weiter. Die Konfiguration bleibt erhalten.</div></section>
 <section><h2>Gerät</h2><div class="row"><button id="bReboot" class="sec">Neu starten</button><span class="mut" style="font-size:.85rem">Der Verlauf der Diagramme liegt im Browser und bleibt beim Neustart erhalten.</span></div></section></div>
 </main>
 <script>
@@ -151,7 +155,7 @@ async function loadStatus(){try{status=await api('status');
 async function loadInfo(){try{const i=await api('info');$('sWifi').textContent=i.ssid+' ('+i.rssi+' dBm)';
  $('iChip').textContent=i.chip+' Rev. '+i.chipRev+', '+i.cpuMHz+' MHz';$('iFlash').textContent=bytes(i.flash)+', Firmware '+bytes(i.sketch)+' (frei '+bytes(i.sketchFree)+')';
  $('iRam').textContent='Heap '+bytes(status.heap||0)+' von '+bytes(i.heapSize)+(i.psram?', PSRAM '+bytes(i.psramFree)+' von '+bytes(i.psram):'');
- $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iAp').textContent=(i.bssid||'–')+(i.channel?', Kanal '+i.channel:'');$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;if(i.nvsTotal)$('iNvs').textContent=i.nvsUsed+' von '+i.nvsTotal+' Einträgen belegt ('+Math.round(i.nvsUsed*100/i.nvsTotal)+' %, je 32 Byte)';$('authState').textContent=i.authEnabled?'Passwort gesetzt'+(i.publicRead?', Status und Messwerte frei lesbar':''):'kein Passwort, Oberfläche offen';$('authState').className=i.authEnabled?'ok':'';$('pubRead').checked=!!i.publicRead;$('iSdk').textContent=i.sdk}catch(e){}}
+ $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iAp').textContent=(i.bssid||'–')+(i.channel?', Kanal '+i.channel:'');$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;if(i.nvs)$('iNvs').textContent=Object.entries(i.nvs).map(([k,v])=>k+' '+v.used+'/'+v.total+' ('+Math.round(v.used*100/v.total)+' %)').join(', ')+' Einträge à 32 Byte';$('otaVer').textContent=(status.version||'?')+(i.partition?' (Slot '+i.partition+')':'');$('authState').textContent=i.authEnabled?'Passwort gesetzt'+(i.publicRead?', Status und Messwerte frei lesbar':''):'kein Passwort, Oberfläche offen';$('authState').className=i.authEnabled?'ok':'';$('pubRead').checked=!!i.publicRead;$('iSdk').textContent=i.sdk}catch(e){}}
 
 async function loadAps(){try{const a=await api('wifi/aps');
  $('aps').innerHTML=a.aps.length?a.aps.map(x=>'<tr'+(x.connected?' style="font-weight:600"':'')+'><td style="white-space:nowrap">'+(x.connected?'<span class="ok" title="verbunden">●</span> ':'<span style="visibility:hidden">●</span> ')+esc(x.bssid)+'</td><td class="num">'+x.channel+'</td><td class="num" style="white-space:nowrap">'+x.rssi+' dBm</td></tr>').join(''):'<tr><td colspan="3" class="mut">'+(a.scanning?'Suche läuft …':'keine gefunden')+'</td></tr>';
@@ -257,6 +261,11 @@ async function setAuth(b){try{await post('auth',b);$('pwMsg').textContent='Gespe
 $('bPw').onclick=()=>{const a=$('pw1').value,b=$('pw2').value;if(a.length<6){$('pwMsg').textContent='Mindestens 6 Zeichen.';return}if(a!=b){$('pwMsg').textContent='Die Eingaben stimmen nicht überein.';return}setAuth({password:a})};
 $('bPwOff').onclick=()=>{if(confirm('Passwortschutz entfernen?'))setAuth({password:''})};
 $('pubRead').onchange=e=>setAuth({publicRead:e.target.checked});
+$('bOta').onclick=()=>{const f=$('otaFile').files[0];if(!f){$('otaMsg').textContent='Bitte zuerst eine .bin-Datei auswählen.';return}
+ const fd=new FormData();fd.append('firmware',f,f.name);const x=new XMLHttpRequest();x.open('POST','/api/ota');$('bOta').disabled=true;
+ x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);$('otaProg').style.width=p+'%';$('otaMsg').textContent='Übertrage … '+p+' %'}};
+ x.onload=()=>{if(x.status==200){$('otaMsg').textContent='Fertig, das Gerät startet neu …';setTimeout(()=>location.reload(),15000)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$('otaMsg').textContent='Fehler: '+m;$('bOta').disabled=false}};
+ x.onerror=()=>{$('otaMsg').textContent='Verbindung abgebrochen.';$('bOta').disabled=false};x.send(fd)};
 $('bReboot').onclick=async()=>{if(!confirm('Gerät neu starten?'))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
 
 // ---- scan

@@ -135,6 +135,20 @@ every poll the page stores the current (storage 0) variable values
 volume) of each meter, keeps the last hour and persists it in `localStorage`.
 Values are only collected while the page is open.
 
+### Firmware update (OTA) and flash layout
+
+`partitions.csv` (4 MB): two OTA app slots of 1.75 MB, `nvs` (WiFi, system,
+password) and an own NVS partition `config` (64 kB) for the settings, one entry
+per meter. `nvs` and `otadata` sit where the Arduino default table has them, so
+the first USB flash with the new table keeps WiFi and moves the old settings
+into `config` automatically. After that, updates go over the network:
+
+* Web UI: *Einstellungen → Firmware-Update*, select `firmware.bin`.
+* PlatformIO: `WEB_PASSWORD=… pio run -e ota -t upload` (uploads to
+  `mbus-concentrator.local`; the password only if one is set).
+
+A broken or incomplete image is rejected and the running firmware stays active.
+
 ### Web UI password
 
 Optional HTTP Basic Auth (user `admin`) for the UI and the whole API, set under
@@ -151,6 +165,7 @@ The connection is plain HTTP, so the password can be sniffed on the WLAN.
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
 | POST | `/api/poll` | poll all meters now |
+| POST | `/api/ota` | multipart upload of `firmware.bin` into the inactive OTA slot, reboots on success |
 | POST | `/api/auth` | `{"password":"…"}` sets the web UI password (empty = no protection), `{"publicRead":true}` leaves status/readings readable without it |
 | GET | `/api/wifi/aps` | APs with the configured SSID from the last scan (BSSID, channel, RSSI, connected) |
 | POST | `/api/wifi/aps` | scan for APs in the background (~2–3 s, briefly disturbs WiFi) |
