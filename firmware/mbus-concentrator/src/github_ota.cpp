@@ -23,6 +23,7 @@ struct HostCa {
   const char *host;
   const char *pem;
 };
+// Without a SHA-256 only the ECDSA chain can work (RSA chains fail on the ESP: RAM).
 #define CAS_GITHUB CA_SECTIGO_E46 CA_USERTRUST_ECC
 static const HostCa HOST_CAS[] = {
     {"github.com", CAS_GITHUB},
@@ -62,7 +63,10 @@ static String withTlsError(String msg, NetworkClientSecure &tls) {
 static bool prepare(NetworkClientSecure &tls, const String &url, String &err) {
   tls.setTimeout(20000);  // ms in Arduino-ESP32 3.x (also the TLS connect timeout)
   const char *pem = caFor(hostOf(url));
-  if (pem) {
+  // With a SHA-256 the image itself is checked, so certificates add nothing; skipping them
+  // avoids RSA chains the ESP cannot verify (github.com serves an RSA chain via Sectigo R46
+  // whenever mbedTLS negotiates an RSA suite, the asset host always does).
+  if (pem && !g_sha256.length()) {
     tls.setCACert(pem);
     return true;
   }

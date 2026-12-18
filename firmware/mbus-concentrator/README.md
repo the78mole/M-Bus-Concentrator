@@ -154,10 +154,10 @@ into `config` automatically. After that, updates go over the network:
 * GitHub releases: the settings list the releases of this repository (newest
   first, latest preselected). The browser only fetches the list; the device
   downloads the `.bin` asset itself over HTTPS (GitHub sends no CORS headers for
-  assets). github.com is checked against the root CAs in `src/github_ca.h`; the
-  asset host (`release-assets.githubusercontent.com`) has an RSA chain the ESP
-  cannot verify without PSRAM, so instead the written image must match the
-  SHA-256 GitHub publishes for the asset (`digest`), else the old firmware stays.
+  assets). GitHub serves RSA certificate chains the ESP cannot verify without
+  PSRAM, so instead the written image must match the SHA-256 GitHub publishes
+  for the asset (`digest`), else the old firmware stays. Without a SHA-256 the
+  certificate is checked against the root CAs in `src/github_ca.h`.
   The download runs in the M-Bus worker, so polling pauses meanwhile. Releases come from
   `.github/workflows/release.yml` when a tag `v*` is pushed; the version is
   taken from the tag (`scripts/version.py`, else `git describe`).

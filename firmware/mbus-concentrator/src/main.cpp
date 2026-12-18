@@ -1,6 +1,7 @@
 // M-Bus concentrator: Olimex ESP32-S2-DevKit-Lipo + TTL-to-M-Bus master module.
 #include <Arduino.h>
 #include <WiFi.h>
+#include <lwip/sockets.h>
 
 #include "app.h"
 #include "github_ota.h"
@@ -42,9 +43,13 @@ static void otaHeartbeat() {
   uint32_t failed = githubota::finishedAt();
   if (!failed || millis() - failed > 180000 || millis() - last < 5000) return;
   last = millis();
-  Serial.printf("loop: alive %lus after ota failure, heap %u, max block %u, wifi %d\n",
+  // Probe for socket exhaustion: the web server cannot accept() when lwIP has no free socket.
+  int fd = lwip_socket(AF_INET, SOCK_STREAM, 0);
+  int probeErr = fd < 0 ? errno : 0;
+  if (fd >= 0) lwip_close(fd);
+  Serial.printf("loop: alive %lus after ota failure, heap %u, max block %u, wifi %d, probe socket %d (errno %d)\n",
                 (unsigned long)((millis() - failed) / 1000), (unsigned)ESP.getFreeHeap(),
-                (unsigned)ESP.getMaxAllocHeap(), (int)WiFi.status());
+                (unsigned)ESP.getMaxAllocHeap(), (int)WiFi.status(), fd, probeErr);
 }
 
 void loop() {
