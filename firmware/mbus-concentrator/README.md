@@ -99,22 +99,21 @@ flowchart LR
 ## Time (SNTP)
 
 A small SNTP client of its own (no lwIP SNTP) sets the clock (time zone CET/CEST).
-It asks the WiFi default gateway first, because most routers run an NTP server.
-If the gateway does not answer within 2 × 1.5 s, it uses `pool.ntp.org`. A server
-entered in the settings replaces the gateway as first choice. After a successful
+By default it asks the WiFi default gateway first, because most routers run an
+NTP server. If the gateway does not answer within 2 × 1.5 s, it uses the NTP
+server from the settings (default `pool.ntp.org`). With the gateway checkbox off,
+it asks only that server. After a successful
 sync it syncs again every hour; after a failure it retries after 30 s, doubling
 up to 15 min. The active server, source, stratum and offset are in
 `/api/status` → `ntp` and on the Übersicht tab.
 
 ```mermaid
 flowchart TD
-    W[WiFi connected] --> Q{NTP server set<br/>in settings?}
-    Q -- no --> G[ask default gateway]
-    Q -- yes --> U[ask that server]
+    W[WiFi connected] --> Q{"Use default<br/>gateway? (setting)"}
+    Q -- yes --> G[ask default gateway]
+    Q -- no --> F
     G -- answer --> OK[set clock,<br/>next sync in 1 h]
-    U -- answer --> OK
-    G -- timeout / invalid --> F[ask pool.ntp.org]
-    U -- timeout / invalid --> F
+    G -- timeout / invalid --> F["ask NTP server from settings<br/>(default pool.ntp.org)"]
     F -- answer --> OK
     F -- timeout --> R[retry in 30 s … 15 min]
 ```
@@ -145,7 +144,7 @@ The history is lost on reboot.
 | POST | `/api/ntp/sync` | sync the clock now |
 | GET/POST | `/api/scan` | scan state / start scan `{"from":0,"to":250,"bauds":[2400]}` |
 | POST | `/api/scan/stop` | abort scan |
-| GET/POST | `/api/config` | `{"interval":900,"ntp":"","meters":[{"name","address","baud"}]}` (`ntp` empty = gateway) |
+| GET/POST | `/api/config` | `{"interval":900,"ntpGateway":true,"ntp":"pool.ntp.org","meters":[{"name","address","baud"}]}` |
 | POST | `/api/reboot` | restart |
 
 Primary address 254 is the broadcast address: it works when exactly one meter

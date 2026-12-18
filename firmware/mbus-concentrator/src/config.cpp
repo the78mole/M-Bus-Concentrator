@@ -12,6 +12,7 @@ String toJson(const AppConfig &cfg) {
   JsonDocument doc;
   doc["interval"] = cfg.intervalSec;
   doc["ntp"] = cfg.ntpServer;
+  doc["ntpGateway"] = cfg.ntpGateway;
   JsonArray arr = doc["meters"].to<JsonArray>();
   for (const auto &m : cfg.meters) {
     JsonObject o = arr.add<JsonObject>();
@@ -34,8 +35,10 @@ bool fromJson(const String &json, AppConfig &cfg, String &err) {
   AppConfig c;
   c.intervalSec = doc["interval"] | 900;
   if (c.intervalSec < 10) c.intervalSec = 10;
-  c.ntpServer = doc["ntp"] | "";
+  c.ntpServer = doc["ntp"] | "pool.ntp.org";
   c.ntpServer.trim();
+  c.ntpGateway = doc["ntpGateway"] | true;
+  if (c.ntpServer.isEmpty() && !c.ntpGateway) { err = "NTP server required when the gateway is off"; return false; }
   if (c.ntpServer.length() > 63 || c.ntpServer.indexOf(' ') >= 0) { err = "invalid NTP server"; return false; }
   for (JsonObject o : doc["meters"].as<JsonArray>()) {
     MeterConfig m;

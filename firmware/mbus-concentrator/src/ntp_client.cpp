@@ -10,7 +10,6 @@
 
 namespace ntpclient {
 
-static const char *FALLBACK = "pool.ntp.org";
 static const char *TZ_INFO = "CET-1CEST,M3.5.0,M10.5.0/3";
 static const uint32_t TIMEOUT_MS = 1500;
 static const int TRIES = 2;
@@ -18,9 +17,10 @@ static const uint32_t SYNC_INTERVAL_S = 3600;
 static const uint32_t RETRY_MIN_S = 30, RETRY_MAX_S = 900;
 
 struct State {
-  String configured;      // from settings, "" = gateway
+  bool useGateway = true;
+  String configured = "pool.ntp.org";
   String server;          // server of the last successful sync
-  String source;          // "gateway", "custom" or "fallback"
+  String source;          // "gateway" or "server"
   String lastError;
   uint8_t stratum = 0;
   int32_t offsetMs = 0, delayMs = 0;
@@ -121,19 +121,19 @@ static bool syncWith(const String &host, const char *source) {
 
 static bool syncOnce() {
   String configured;
+  bool useGateway;
   {
     std::lock_guard<std::mutex> l(mtx);
     configured = st.configured;
+    useGateway = st.useGateway;
     st.lastAttemptMs = millis();
-    st.lastError = "";  // a gateway error stays visible if the fallback answers
+    st.lastError = "";  // a gateway error stays visible if the server answers
   }
-  if (configured.length()) {
-    if (syncWith(configured, "custom")) return true;
-  } else {
+  if (useGateway) {
     IPAddress gw = WiFi.gatewayIP();
     if (gw != IPAddress((uint32_t)0) && syncWith(gw.toString(), "gateway")) return true;
   }
-  return syncWith(FALLBACK, "fallback");
+  return configured.length() && syncWith(configured, "server");
 }
 
 static void taskFn(void *) {
@@ -159,14 +159,17 @@ void begin() {
   if (!task) xTaskCreate(taskFn, "ntp", 4096, nullptr, 1, &task);
 }
 
-void setServer(const String &server) {
+void configure(bool useGateway, const String &server) {
   String s = server;
   s.trim();
+  if (!useGateway && s.isEmpty()) s = "pool.ntp.org";
   bool changed;
   {
     std::lock_guard<std::mutex> l(mtx);
-    changed = s != st.configured;
+    // Before the first attempt the task syncs anyway; only wake it for later changes.
+    changed = (s != st.configured || useGateway != st.useGateway) && st.lastAttemptMs;
     st.configured = s;
+    st.useGateway = useGateway;
   }
   if (changed && task) requestSync();
 }
@@ -177,6 +180,7 @@ void requestSync() {
 
 void toJson(JsonObject o) {
   std::lock_guard<std::mutex> l(mtx);
+  o["useGateway"] = st.useGateway;
   o["configured"] = st.configured;
   o["synced"] = st.synced;
   if (st.synced) {

@@ -110,8 +110,9 @@ void applyConfig(const AppConfig &c) {
   remapHistory();
   config::save(g_cfg);
   String ntp = g_cfg.ntpServer;
+  bool ntpGw = g_cfg.ntpGateway;
   unlock();
-  ntpclient::setServer(ntp);
+  ntpclient::configure(ntpGw, ntp);
   pollRequested = true;
 }
 
@@ -225,7 +226,7 @@ void begin() {
   mtx = xSemaphoreCreateRecursiveMutex();
   pinMode(PIN_MBUS_OVERLOAD, INPUT_PULLUP);
   config::load(g_cfg);
-  ntpclient::setServer(g_cfg.ntpServer);
+  ntpclient::configure(g_cfg.ntpGateway, g_cfg.ntpServer);
   g_readings.assign(g_cfg.meters.size(), Reading());
   remapHistory();
   mbus::begin(PIN_MBUS_RX, PIN_MBUS_TX);

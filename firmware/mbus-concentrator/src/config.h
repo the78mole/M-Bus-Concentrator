@@ -14,7 +14,8 @@ struct MeterConfig {
 
 struct AppConfig {
   uint32_t intervalSec = 900;
-  String ntpServer;         // "" = default gateway, fallback pool.ntp.org
+  bool ntpGateway = true;   // ask the default gateway first
+  String ntpServer = "pool.ntp.org";  // used when the gateway is off or does not answer
   std::vector<MeterConfig> meters;
 };
 

@@ -94,8 +94,9 @@ Baudrate <label><input type="checkbox" class="bd" value="300"> 300</label>
 <div class="row" style="margin-top:.8rem"><button id="bAdd" class="sec">Zähler manuell hinzufügen</button>
 <button id="bSave">Speichern</button><span id="cfgMsg" class="mut"></span></div></section>
 <section><h2>Uhrzeit</h2>
-<div class="row">NTP-Server <input id="ntp" placeholder="leer = Gateway" style="width:14rem"> <button id="bNtp" class="sec">Jetzt synchronisieren</button><span id="ntpMsg" class="mut"></span></div>
-<div class="mut" style="font-size:.85rem">Leer gelassen fragt das Gerät das Standard-Gateway. Antwortet der eingestellte Server oder das Gateway nicht, nimmt es pool.ntp.org. Gespeichert wird mit „Speichern“ oben.</div></section>
+<div class="row"><label><input type="checkbox" id="ntpGw"> Zuerst Default-Gateway fragen</label></div>
+<div class="row">NTP-Server <input id="ntp" placeholder="pool.ntp.org" style="width:14rem"> <button id="bNtp" class="sec">Jetzt synchronisieren</button><span id="ntpMsg" class="mut"></span></div>
+<div class="mut" style="font-size:.85rem">Mit Haken fragt das Gerät zuerst das Default-Gateway und nimmt den NTP-Server nur, wenn das Gateway nicht antwortet. Ohne Haken fragt es nur den NTP-Server. Gespeichert wird mit „Speichern“ oben.</div></section>
 <section><h2>Gerät</h2><div class="row"><button id="bReboot" class="sec">Neu starten</button><span class="mut" style="font-size:.85rem">Der Verlauf der letzten Stunde liegt nur im RAM und geht beim Neustart verloren.</span></div></section></div>
 </main>
 <script>
@@ -114,10 +115,10 @@ const KEY=['Energy','Power','Volume flow','Flow temperature','Return temperature
 const COUNTERS=['Energy','Volume','Mass','Operating time','On time','HCA units'];
 const id8=v=>String(v).padStart(8,'0');
 
-const NSRC={gateway:'Gateway',fallback:'Ausweichserver',custom:'eingestellt'};
+const NSRC={gateway:'Default-Gateway',server:'NTP-Server aus den Einstellungen'};
 function ntpText(n){if(!n)return '–';if(!n.synced)return n.error?'keine Antwort ('+n.error+')':'wartet auf erste Antwort';
  let s=n.server+' ('+NSRC[n.source]+'), Stratum '+n.stratum+', Abweichung '+n.offsetMs+' ms';if(status.time)s+=', vor '+dur(Math.max(0,status.time-n.lastSync));
- if(n.error)s+=' – vorher erfolglos: '+n.error;return s}
+ if(n.error)s+=' – Gateway antwortete nicht: '+n.error;return s}
 // ---- tabs
 function showTab(t){if(!$('t-'+t))t='overview';document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('act',e.id=='t-'+t));
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll()}
@@ -201,7 +202,7 @@ addEventListener('resize',drawAll);
 $('bPoll').onclick=async()=>{await post('poll');$('pollMsg').textContent='Abfrage angestoßen …';setTimeout(()=>$('pollMsg').textContent='',4000)};
 
 // ---- settings
-function renderCfg(){if(document.activeElement!==$('interval'))$('interval').value=cfg.interval;if(document.activeElement!==$('ntp'))$('ntp').value=cfg.ntp||'';
+function renderCfg(){if(document.activeElement!==$('interval'))$('interval').value=cfg.interval;if(document.activeElement!==$('ntp'))$('ntp').value=cfg.ntp??'pool.ntp.org';$('ntpGw').checked=cfg.ntpGateway!==false;
 $('cfgMeters').innerHTML=cfg.meters.map((m,i)=>'<tr><td><input data-i="'+i+'" data-k="name" value="'+esc(m.name)+'"></td>'+
  '<td><input type="number" min="0" max="254" data-i="'+i+'" data-k="address" value="'+m.address+'"></td>'+
  '<td><select data-i="'+i+'" data-k="baud">'+[300,2400,9600].map(b=>'<option'+(b==m.baud?' selected':'')+'>'+b+'</option>').join('')+'</select></td>'+
@@ -213,6 +214,7 @@ $('cfgMeters').addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(i=
 $('cfgMeters').addEventListener('click',e=>{const d=e.target.dataset.del;if(d===undefined)return;cfg.meters.splice(d,1);renderCfg();markDirty()});
 $('interval').addEventListener('input',e=>{cfg.interval=Number(e.target.value);markDirty()});
 $('ntp').addEventListener('input',e=>{cfg.ntp=e.target.value.trim();markDirty()});
+$('ntpGw').addEventListener('change',e=>{cfg.ntpGateway=e.target.checked;markDirty()});
 $('bNtp').onclick=async()=>{try{await post('ntp/sync');$('ntpMsg').textContent='Anfrage gesendet.';setTimeout(async()=>{await loadStatus();$('ntpMsg').textContent=ntpText(status.ntp)},3500)}catch(e){$('ntpMsg').textContent='Fehler: '+e.message}};
 $('bAdd').onclick=()=>{cfg.meters.push({name:'Zähler '+(cfg.meters.length+1),address:0,baud:2400});renderCfg();markDirty()};
 $('bSave').onclick=async()=>{try{cfg=await post('config',cfg);renderCfg();markDirty('Gespeichert, Abfrage gestartet.');open.clear();localStorage.setItem('open','[]');setTimeout(loadReadings,1500)}catch(e){markDirty('Fehler: '+e.message)}};

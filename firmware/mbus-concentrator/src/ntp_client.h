@@ -1,13 +1,13 @@
-// Simple SNTP client. Asks the default gateway first (most routers run an NTP
-// server), falls back to pool.ntp.org when the gateway does not answer.
-// A server set in the settings replaces the gateway as first choice.
+// Simple SNTP client. By default it asks the default gateway first (most routers
+// run an NTP server) and falls back to the configured server (default
+// pool.ntp.org) when the gateway does not answer.
 #pragma once
 #include <Arduino.h>
 #include <ArduinoJson.h>
 
 namespace ntpclient {
 void begin();                            // starts the sync task
-void setServer(const String &server);    // "" = default gateway
+void configure(bool useGateway, const String &server);  // server may be "" if useGateway
 void requestSync();                      // sync now (e.g. after a settings change)
 void toJson(JsonObject o);               // state for /api/status
 }  // namespace ntpclient
