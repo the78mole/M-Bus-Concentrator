@@ -4,7 +4,8 @@ name: PR firmware
 # publishes it as pre-release "pr-<number>" (tag moves with each push), so the device
 # can install it from Einstellungen -> Firmware-Update ("Testversionen anzeigen") or
 # from the fixed URL .../releases/download/pr-<number>/mbus-concentrator-pr-<number>.bin.
-# GitHub Pages (pages.yml) is redeployed afterwards, where the web UI fetches the image.
+# Afterwards pages.yml (workflow_run, from the default branch) redeploys GitHub Pages,
+# where the web UI fetches the image.
 # Closing the pull request deletes the pre-release and its tag and redeploys Pages.
 on:
   pull_request:
@@ -13,8 +14,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: pr-firmware-${{ github.event.pull_request.number }}
@@ -59,8 +58,3 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - run: gh release delete "pr-${{ github.event.pull_request.number }}" --cleanup-tag --yes --repo "${{ github.repository }}" || true
-
-  pages:
-    needs: [publish, cleanup]
-    if: always() && (needs.publish.result == 'success' || needs.cleanup.result == 'success')
-    uses: ./.github/workflows/pages.yml

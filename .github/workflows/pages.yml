@@ -5,9 +5,13 @@ name: Pages
 # uploads them to the device: release assets carry no CORS headers, and the ESP32-S2
 # without PSRAM cannot download over HTTPS itself. The whole site is rebuilt from the
 # current releases each time, so deleted releases disappear from Pages as well.
-# Called by release.yml and pr-firmware.yml after they change a release.
+# Runs after release.yml / pr-firmware.yml changed a release. workflow_run always runs
+# this file from the default branch, which the github-pages environment allows to deploy
+# (runs of pull_request events on refs/pull/N/merge are rejected by its protection rules).
 on:
-  workflow_call:
+  workflow_run:
+    workflows: ["Release", "PR firmware"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -21,6 +25,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
