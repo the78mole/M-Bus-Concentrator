@@ -1,0 +1,84 @@
+#include "web.h"
+
+#include <ArduinoJson.h>
+#include <WebServer.h>
+#include <WiFi.h>
+
+#include "app.h"
+#include "web_ui.h"
+
+namespace web {
+
+static WebServer server(80);
+
+static void sendJson(const String &body, int code = 200) { server.send(code, "application/json", body); }
+static void sendError(const String &msg, int code = 400) {
+  JsonDocument d;
+  d["error"] = msg;
+  String s;
+  serializeJson(d, s);
+  sendJson(s, code);
+}
+
+static void handleScanStart() {
+  JsonDocument d;
+  if (server.hasArg("plain") && deserializeJson(d, server.arg("plain"))) return sendError("invalid JSON");
+  int from = d["from"] | 0, to = d["to"] | 250;
+  if (from < 0 || to > 250 || from > to) return sendError("invalid address range");
+  std::vector<uint32_t> bauds;
+  for (uint32_t b : d["bauds"].as<JsonArray>()) bauds.push_back(b);
+  if (bauds.empty()) bauds.push_back(2400);
+  if (!app::startScan(from, to, bauds)) return sendError("scan already running", 409);
+  sendJson(app::scanJson());
+}
+
+static void handleConfigGet() {
+  app::lock();
+  String s = config::toJson(app::cfg());
+  app::unlock();
+  sendJson(s);
+}
+
+static void handleConfigPost() {
+  AppConfig c;
+  String err;
+  if (!config::fromJson(server.arg("plain"), c, err)) return sendError(err);
+  app::applyConfig(c);
+  handleConfigGet();
+}
+
+static void handleInfo() {
+  JsonDocument d;
+  d["ssid"] = WiFi.SSID();
+  d["ip"] = WiFi.localIP().toString();
+  d["rssi"] = WiFi.RSSI();
+  d["mac"] = WiFi.macAddress();
+  d["hostname"] = WiFi.getHostname();
+  String s;
+  serializeJson(d, s);
+  sendJson(s);
+}
+
+void begin() {
+  server.on("/", HTTP_GET, [] { server.send_P(200, "text/html; charset=utf-8", INDEX_HTML); });
+  server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
+  server.on("/api/info", HTTP_GET, handleInfo);
+  server.on("/api/readings", HTTP_GET, [] { sendJson(app::readingsJson()); });
+  server.on("/api/poll", HTTP_POST, [] { app::requestPoll(); sendJson("{\"ok\":true}"); });
+  server.on("/api/scan", HTTP_GET, [] { sendJson(app::scanJson()); });
+  server.on("/api/scan", HTTP_POST, handleScanStart);
+  server.on("/api/scan/stop", HTTP_POST, [] { app::stopScan(); sendJson(app::scanJson()); });
+  server.on("/api/config", HTTP_GET, handleConfigGet);
+  server.on("/api/config", HTTP_POST, handleConfigPost);
+  server.on("/api/reboot", HTTP_POST, [] {
+    sendJson("{\"ok\":true}");
+    delay(300);
+    ESP.restart();
+  });
+  server.onNotFound([] { sendError("not found", 404); });
+  server.begin();
+}
+
+void loop() { server.handleClient(); }
+
+}  // namespace web

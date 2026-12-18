@@ -1,0 +1,47 @@
+// Shared application state between the M-Bus worker task and the web server.
+#pragma once
+#include <Arduino.h>
+#include <vector>
+
+#include "config.h"
+#include "mbus.h"
+
+struct ScanResult {
+  uint8_t address;
+  uint32_t baud;
+  bool detailed;  // REQ_UD2 answered
+  uint32_t id;
+  String manufacturer;
+  uint8_t medium;
+  uint8_t version;
+};
+
+struct Reading {
+  bool valid = false;
+  bool ok = false;
+  String error;
+  uint32_t atMillis = 0;
+  time_t atEpoch = 0;
+  mbus::Telegram telegram;
+};
+
+namespace app {
+void begin();
+void lock();
+void unlock();
+
+AppConfig &cfg();             // call with lock held
+void applyConfig(const AppConfig &c);  // stores and persists, triggers poll
+
+// scan
+bool startScan(uint8_t from, uint8_t to, const std::vector<uint32_t> &bauds);
+void stopScan();
+String scanJson();
+
+// polling
+void requestPoll();
+String readingsJson();
+String statusJson();
+
+bool overload();
+}  // namespace app

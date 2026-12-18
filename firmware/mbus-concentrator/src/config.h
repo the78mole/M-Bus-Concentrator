@@ -1,0 +1,25 @@
+// Persistent configuration (NVS via Preferences), stored as JSON.
+#pragma once
+#include <Arduino.h>
+#include <vector>
+
+struct MeterConfig {
+  String name;
+  uint8_t address = 0;
+  uint32_t baud = 2400;
+  uint32_t id = 0;          // identification number seen at scan time (info only)
+  String manufacturer;      // info only
+  uint8_t medium = 0;       // info only
+};
+
+struct AppConfig {
+  uint32_t intervalSec = 900;
+  std::vector<MeterConfig> meters;
+};
+
+namespace config {
+void load(AppConfig &cfg);
+bool save(const AppConfig &cfg);
+String toJson(const AppConfig &cfg);
+bool fromJson(const String &json, AppConfig &cfg, String &err);
+}  // namespace config
