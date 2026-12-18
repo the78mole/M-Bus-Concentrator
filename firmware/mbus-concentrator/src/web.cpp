@@ -16,7 +16,7 @@
 #include "status_led.h"
 #include "url_ota.h"
 #include "ntp_client.h"
-#include "web_ui.h"
+#include "web_ui_gz.h"
 
 namespace web {
 
@@ -208,9 +208,17 @@ void begin() {
     return r;
   });
 #endif
-  // send_P streams straight from flash: send() would copy the ~56 kB page into one String,
-  // more than the largest free heap block (no PSRAM) -> empty body.
-  server.on("/", HTTP_GET, [] { server.send_P(200, "text/html; charset=utf-8", INDEX_HTML, sizeof(INDEX_HTML) - 1); });
+  // The page is served gzipped straight from flash (scripts/gzip_ui.py): the plain ~56 kB
+  // either did not fit into one heap block (send) or flooded the WiFi TX queue (send_P).
+  // The ETag is the firmware version, so browsers revalidate and usually get a 304.
+  server.on("/", HTTP_GET, [] {
+    static const String etag = String("\"") + FW_VERSION + "\"";
+    server.sendHeader("ETag", etag);
+    server.sendHeader("Cache-Control", "no-cache");
+    if (server.header("If-None-Match") == etag) return server.send(304);
+    server.sendHeader("Content-Encoding", "gzip");
+    server.send_P(200, "text/html; charset=utf-8", (PGM_P)INDEX_HTML_GZ, sizeof(INDEX_HTML_GZ));
+  });
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/auth", HTTP_POST, handleAuth);

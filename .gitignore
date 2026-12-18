@@ -7,3 +7,4 @@ fp-info-cache
 _autosave-*
 .pio/
 .env
+firmware/mbus-concentrator/src/web_ui_gz.h
