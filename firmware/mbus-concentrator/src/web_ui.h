@@ -38,6 +38,7 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 .chip{font-size:.88rem}.chip span{color:var(--mut);font-size:.78rem;margin-right:.3rem}
 .dot{width:.6rem;height:.6rem;border-radius:50%;display:inline-block;background:var(--mut)}.dot.ok{background:var(--ok)}.dot.err{background:var(--err)}
 .pb{display:none;padding:.2rem .8rem .8rem;border-top:1px solid var(--bd)}.open .pb{display:block}
+.tiles{display:flex;flex-wrap:wrap;gap:.6rem 2rem;margin-top:.7rem;font-variant-numeric:tabular-nums}.tile span{display:block;font-size:.78rem;color:var(--mut)}.tile b{font-size:1.15rem;font-weight:600}
 .charts{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin-top:.6rem}
 .ch{position:relative}.ch h4{margin:0 0 .2rem;font-size:.85rem;font-weight:600;display:flex;justify-content:space-between;gap:.5rem}
 .ch h4 span{font-weight:400;color:var(--mut)}.ch canvas{width:100%;height:140px;display:block}
@@ -105,6 +106,7 @@ const MED={0:'Sonstige',2:'Strom',3:'Gas',4:'Wärme (Rücklauf)',6:'Warmwasser',
 const NAMES={'Energy':'Energie','Volume':'Volumen','Power':'Leistung','Volume flow':'Durchfluss','Flow temperature':'Vorlauf','Return temperature':'Rücklauf','Temperature difference':'Temperaturdifferenz','Date':'Datum','Date/time':'Datum/Uhrzeit','Fabrication number':'Fabriknummer','Operating time':'Betriebsdauer','On time':'Einschaltdauer','Error flags':'Fehlerflags','Firmware version':'Firmware-Version','Software version':'Software-Version','Mass':'Masse','External temperature':'Außentemperatur','Pressure':'Druck','Averaging duration':'Mittelungsdauer','Actuality duration':'Aktualitätsdauer','Manufacturer specific':'Herstellerspezifisch','Mass flow':'Massenstrom'};
 const nm=n=>NAMES[n]||n;const FN=['','Max ','Min ','Fehler '];
 const KEY=['Energy','Power','Volume flow','Flow temperature','Return temperature','Volume'];
+const COUNTERS=['Energy','Volume','Mass','Operating time','On time','HCA units'];
 const id8=v=>String(v).padStart(8,'0');
 
 // ---- tabs
@@ -142,8 +144,10 @@ function renderMeters(){const el=$('meters');
   const when=m.ok===undefined?'noch nicht abgefragt':(m.time?new Date(m.time*1000).toLocaleTimeString('de-DE'):'vor '+dur(m.age));
   let h='<div class="panel'+(isOpen?' open':'')+'" data-i="'+m.index+'"><div class="ph">'+st+'<span class="chev">▶</span><div><div class="pn">'+esc(m.name)+'</div><div class="ps">'+sub+' · '+when+'</div></div><div class="chips">'+chips+'</div></div><div class="pb">';
   if(isOpen){const hs=hist[m.index];
+   const cnt=(m.records||[]).filter(r=>COUNTERS.includes(r.name)&&!r.storage&&!r.function&&!r.tariff&&!r.subunit&&r.value!==undefined);
+   if(cnt.length)h+='<div class="tiles">'+cnt.map(r=>'<div class="tile"><span>'+esc(nm(r.name))+'</span><b>'+fmt(r.value)+'</b> '+esc(r.unit||'')+'</div>').join('')+'</div>';
    if(hs&&hs.series.length){h+='<div class="charts">'+hs.series.map((s,k)=>'<div class="ch"><h4>'+esc(nm(s.name))+' <span>'+esc(s.unit)+'</span></h4><canvas data-i="'+m.index+'" data-k="'+k+'" role="img" aria-label="Verlauf '+esc(nm(s.name))+'"></canvas><div class="tip"></div></div>').join('')+'</div>'}
-   else h+='<div class="mut" style="margin-top:.6rem">Noch kein Verlauf. Die Werte der letzten Stunde werden ab jetzt bei jeder Abfrage gesammelt.</div>';
+   else h+='<div class="mut" style="margin-top:.6rem">Noch kein Verlauf. Die veränderlichen Werte der letzten Stunde werden ab jetzt bei jeder Abfrage gesammelt.</div>';
    if(m.records){h+='<details><summary>Alle Werte ('+m.records.length+')</summary><table><thead><tr><th>Wert</th><th class="num">Messwert</th><th>Einheit</th><th>Speicher</th></tr></thead><tbody>'+
     m.records.map(r=>'<tr><td>'+FN[r.function||0]+esc(nm(r.name))+(r.tariff?' T'+r.tariff:'')+'</td><td class="num">'+(r.value!==undefined?fmt(r.value):esc(r.text))+'</td><td>'+esc(r.unit||'')+'</td><td class="mut">'+(r.storage||'aktuell')+'</td></tr>').join('')+
     '</tbody></table></details><details><summary>Rohdaten ('+m.frames+' Telegramm'+(m.frames>1?'e':'')+')</summary><pre style="white-space:pre-wrap"><code>'+esc(m.raw)+'</code></pre></details>'}}

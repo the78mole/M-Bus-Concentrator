@@ -43,6 +43,10 @@ static void addHistory(size_t idx, const mbus::Telegram &t) {
   for (const auto &r : t.records) {
     // current values only: storage 0, instantaneous, no tariff/subunit
     if (!r.isNumber || r.storage || r.function || r.tariff || r.subunit) continue;
+    // monotonic counters (meter readings) are shown as values, not charted
+    if (r.name == "Energy" || r.name == "Volume" || r.name == "Mass" || r.name == "Operating time" ||
+        r.name == "On time" || r.name == "HCA units")
+      continue;
     size_t col = h.series.size();
     for (size_t k = 0; k < h.series.size(); k++)
       if (h.series[k].name == r.name && h.series[k].unit == r.unit) { col = k; break; }

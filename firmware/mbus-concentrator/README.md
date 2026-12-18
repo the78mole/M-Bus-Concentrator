@@ -103,7 +103,8 @@ The web UI has three tabs:
   plus all records and the raw telegrams. The bus scan sits below.
 * **Einstellungen**: polling interval, meter list, reboot
 
-The device keeps the current (storage 0) numeric values of the last hour per
+The device keeps the current (storage 0) variable values (temperatures, power,
+flow, ...; not the monotonic counters like energy or volume) of the last hour per
 meter in RAM (max. 360 samples, i.e. one hour at the minimum interval of 10 s).
 The history is lost on reboot.
 
