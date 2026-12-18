@@ -109,6 +109,15 @@ void begin(const char *hostname) {
   pass = ENV_WIFI_PASSWORD;
 #endif
   Serial.printf("wifi: using credentials from .env (SSID '%s')\n", ssid.c_str());
+  {
+    // Also store them, so a release build installed later via OTA (which ignores .env)
+    // still finds the WiFi.
+    Preferences p;
+    p.begin("wifi", true);
+    bool same = p.getString("ssid", "") == ssid && p.getString("pass", "") == pass;
+    p.end();
+    if (!same) storeCredentials(ssid.c_str(), pass.c_str());
+  }
 #endif
   if (ssid.isEmpty()) {
     Preferences p;

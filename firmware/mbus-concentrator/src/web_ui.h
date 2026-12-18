@@ -128,7 +128,7 @@ const $=id=>document.getElementById(id);let cfg={interval:900,meters:[]},status=
 const L={
 de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht',tabBus:'Bus-Teilnehmer',tabSettings:'Einstellungen',
  hw:'Hardware',hwBoard:'Controller-Board',hwFlash:'Flash / Firmware',hwRam:'RAM (frei)',hwMaster:'M-Bus-Master',hwMasterV:'TTL-zu-M-Bus-Modul, ca. 27 V Ruhepegel, VIN aus 5 V (USB)',
- hwLed:'Status-LED (GPIO18)',hwLedV:'grün = ok, gelb = kein WLAN, rot = Überlast, blau flackernd = Verkehr auf dem M-Bus',
+ hwLed:'Status-LED (GPIO18)',hwLedV:'grün = ok, gelb = kein WLAN, rot = Überlast, blau flackernd = Verkehr auf dem M-Bus, rot/blau/grün rollend = Firmware-Update',
  net:'Netzwerk',signal:'Signal',ipAddr:'IP-Adresse',apsHead:'Access Points dieser SSID',channel:'Kanal',apScan:'Neu suchen',apBest:'Stärksten AP wählen',
  uptime:'Laufzeit',clock:'Uhrzeit',timeServer:'Zeitserver',metersCfg:'Zähler konfiguriert',interval:'Abfrageintervall',busLoad:'Bus-Belegung',
  meters:'Zähler',pollNow:'Jetzt abfragen',polling:'Abfrage',seconds:'Sekunden',address:'Adresse',addManual:'Zähler manuell hinzufügen',save:'Speichern',
@@ -166,7 +166,7 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  ghRelease:'Release von GitHub:',ghInstall:'Installieren',ghNotes:'Release-Notes',ghLatest:'neueste',ghPre:'Vorabversion',ghInstalled:'installiert',ghLoading:'lade Releases …',ghNone:'Noch keine Releases mit Firmware auf GitHub.',ghOffline:'GitHub nicht erreichbar ({0}). Der Browser braucht Internetzugang für die Liste.',ghConfirm:'Firmware {0} von GitHub installieren? Das Gerät lädt sie selbst herunter und startet danach neu.',ghStarting:'Gerät lädt herunter …',ghProgress:'Gerät lädt herunter … {0} %',ghDone:'Installiert, das Gerät startet neu …',otaManual:'Oder eine Firmware-Datei von Hand hochladen:',ghShowPre:'Auch Testversionen anzeigen (Vorabversionen, PR-Builds „pr-N“)',ghUrl:'Oder von URL:',ghUrlConfirm:'Firmware von {0} installieren? Das Gerät lädt sie selbst herunter und startet danach neu.'},
 en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'Meters',tabSettings:'Settings',
  hw:'Hardware',hwBoard:'Controller board',hwFlash:'Flash / firmware',hwRam:'RAM (free)',hwMaster:'M-Bus master',hwMasterV:'TTL to M-Bus module, approx. 27 V idle level, VIN from 5 V (USB)',
- hwLed:'Status LED (GPIO18)',hwLedV:'green = ok, yellow = no WiFi, red = overload, flickering blue = M-Bus traffic',
+ hwLed:'Status LED (GPIO18)',hwLedV:'green = ok, yellow = no WiFi, red = overload, flickering blue = M-Bus traffic, rolling red/blue/green = firmware update',
  net:'Network',signal:'Signal',ipAddr:'IP address',apsHead:'Access points of this SSID',channel:'Channel',apScan:'Scan again',apBest:'Join strongest AP',
  uptime:'Uptime',clock:'Time',timeServer:'Time server',metersCfg:'Meters configured',interval:'Polling interval',busLoad:'Bus load',
  meters:'Meters',pollNow:'Poll now',polling:'Polling',seconds:'seconds',address:'Address',addManual:'Add meter manually',save:'Save',

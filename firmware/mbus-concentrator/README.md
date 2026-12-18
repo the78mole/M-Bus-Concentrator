@@ -224,6 +224,7 @@ is connected. With several meters, each needs its own primary address.
 | yellow | no WiFi |
 | red | OVERLOAD from the M-Bus module (bus short or too many loads) |
 | blue, flickering | bytes are sent or received on the M-Bus (overrides green/yellow) |
+| red/blue/green, rolling | firmware update in progress (upload or download; overrides everything) |
 
 ## Bus duty cycle
 

@@ -12,6 +12,7 @@
 #include "app.h"
 #include "auth.h"
 #include "github_ota.h"
+#include "status_led.h"
 #include "ntp_client.h"
 #include "web_ui.h"
 
@@ -164,6 +165,7 @@ static void handleOtaUpload() {
     return;
   } else if (u.status == UPLOAD_FILE_WRITE) {
     if (Update.write(u.buf, u.currentSize) != u.currentSize) g_otaError = Update.errorString();
+    statusled::tick();  // the upload blocks loop(), keep the LED rolling
   } else if (u.status == UPLOAD_FILE_END) {
     if (!Update.end(true)) g_otaError = Update.errorString();
     else Serial.printf("ota: %u bytes written, rebooting\n", (unsigned)u.totalSize);
