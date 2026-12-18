@@ -34,9 +34,9 @@ static void handleReadings() {
     {
       JsonDocument doc;
       if (!app::readingJson(i, doc)) break;
-      if (i) part = ",";
-      serializeJson(doc, part);  // appends
+      serializeJson(doc, part);  // replaces the String's content, so the comma is sent separately
     }
+    if (i) server.sendContent(",");
     server.sendContent(part);
   }
   server.sendContent("]");
