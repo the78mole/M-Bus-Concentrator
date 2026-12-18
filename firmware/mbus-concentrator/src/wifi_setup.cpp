@@ -44,6 +44,10 @@ void begin(const char *hostname) {
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(hostname);
+  // Default is a fast scan that joins the first AP with a matching SSID (lowest channel),
+  // not the strongest one. With several APs on the same SSID that can be a distant one.
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
 
   String ssid, pass;
 #if defined(ENV_WIFI_SSID) && !defined(RELEASE_BUILD)
@@ -90,7 +94,8 @@ void loop() {
     lastAttempt = millis();
   }
   if (WiFi.status() == WL_CONNECTED && !mdnsStarted) {
-    Serial.printf("wifi: connected, IP %s, http://%s.local/\n", WiFi.localIP().toString().c_str(), g_host.c_str());
+    Serial.printf("wifi: connected, IP %s, http://%s.local/, AP %s ch %d, %d dBm\n", WiFi.localIP().toString().c_str(),
+                  g_host.c_str(), WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), (int)WiFi.RSSI());
     if (MDNS.begin(g_host.c_str())) MDNS.addService("http", "tcp", 80);
     mdnsStarted = true;
   }

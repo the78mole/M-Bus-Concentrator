@@ -93,6 +93,8 @@ static void handleInfo() {
   d["ssid"] = WiFi.SSID();
   d["ip"] = WiFi.localIP().toString();
   d["rssi"] = WiFi.RSSI();
+  d["bssid"] = WiFi.BSSIDstr();
+  d["channel"] = WiFi.channel();
   d["mac"] = WiFi.macAddress();
   d["hostname"] = WiFi.getHostname();
   d["chip"] = ESP.getChipModel();

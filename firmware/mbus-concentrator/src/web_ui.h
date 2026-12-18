@@ -63,7 +63,7 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <tr><td>Status-LED (GPIO18)</td><td>grün = ok, gelb = kein WLAN, rot = Überlast, blau flackernd = Verkehr auf dem M-Bus</td></tr>
 </tbody></table></section>
 <section><h2>Netzwerk</h2><table class="kv"><tbody>
-<tr><td>SSID</td><td id="iSsid">–</td></tr><tr><td>Signal</td><td id="iRssi">–</td></tr>
+<tr><td>SSID</td><td id="iSsid">–</td></tr><tr><td>Signal</td><td id="iRssi">–</td></tr><tr><td>Access Point</td><td id="iAp">–</td></tr>
 <tr><td>IP-Adresse</td><td id="iIp">–</td></tr><tr><td>Hostname</td><td id="iHost">–</td></tr>
 <tr><td>MAC</td><td id="iMac">–</td></tr></tbody></table></section>
 <section><h2>System</h2><table class="kv"><tbody>
@@ -142,7 +142,7 @@ async function loadStatus(){try{status=await api('status');
 async function loadInfo(){try{const i=await api('info');$('sWifi').textContent=i.ssid+' ('+i.rssi+' dBm)';
  $('iChip').textContent=i.chip+' Rev. '+i.chipRev+', '+i.cpuMHz+' MHz';$('iFlash').textContent=bytes(i.flash)+', Firmware '+bytes(i.sketch)+' (frei '+bytes(i.sketchFree)+')';
  $('iRam').textContent='Heap '+bytes(status.heap||0)+' von '+bytes(i.heapSize)+(i.psram?', PSRAM '+bytes(i.psramFree)+' von '+bytes(i.psram):'');
- $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;$('iSdk').textContent=i.sdk}catch(e){}}
+ $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iAp').textContent=(i.bssid||'–')+(i.channel?', Kanal '+i.channel:'');$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;$('iSdk').textContent=i.sdk}catch(e){}}
 
 // ---- meters
 async function loadReadings(){try{readingsList=await api('readings')}catch(e){return}
