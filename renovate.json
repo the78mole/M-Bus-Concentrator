@@ -1,0 +1,54 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "description": [
+    "Grüne Minor-/Patch-Gruppen mergt Renovate selbst, Major-Updates brauchen eine Entscheidung.",
+    "platformAutomerge ist aus, damit Renovate vor dem Merge alle Checks selbst prüft.",
+    "Bekannte Schwachstellen bekommen sofort eigene PRs mit Label security, ohne automatischen Merge."
+  ],
+  "platformAutomerge": false,
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "labels": [
+      "security"
+    ],
+    "automerge": false
+  },
+  "dependencyDashboard": true,
+  "dependencyDashboardTitle": "📦 Dependency Dashboard",
+  "labels": [
+    "dependencies"
+  ],
+  "timezone": "Europe/Berlin",
+  "packageRules": [
+    {
+      "description": "GitHub Actions: Minor und Patch in einem PR",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pin",
+        "pinDigest"
+      ],
+      "groupName": "GitHub Actions (minor/patch)",
+      "groupSlug": "actions-minor-patch",
+      "automerge": true
+    },
+    {
+      "description": "Major-Updates bleiben einzelne PRs und werden markiert",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "addLabels": [
+        "major"
+      ],
+      "automerge": false
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "mbus_proto",
+  "version": "0.1.0",
+  "description": "M-Bus (EN 13757-2/-3) frame building and variable data structure decoder, plain C++ without Arduino dependencies (unit-tested on the host).",
+  "license": "MIT",
+  "frameworks": "*",
+  "platforms": "*",
+  "dependencies": []
+}

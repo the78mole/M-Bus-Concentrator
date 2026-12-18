@@ -1,4 +1,4 @@
-// Persistent configuration (NVS via Preferences), stored as JSON.
+// Persistent configuration (own NVS partition "config" via Preferences), JSON per entry.
 #pragma once
 #include <Arduino.h>
 #include <vector>
@@ -6,6 +6,7 @@
 struct MeterConfig {
   String name;
   uint8_t address = 0;
+  String secondary;         // 16 hex chars; if set, the meter is read via secondary addressing
   uint32_t baud = 2400;
   uint32_t id = 0;          // identification number seen at scan time (info only)
   String manufacturer;      // info only
@@ -14,6 +15,8 @@ struct MeterConfig {
 
 struct AppConfig {
   uint32_t intervalSec = 900;
+  bool ntpGateway = true;   // ask the default gateway first
+  String ntpServer = "pool.ntp.org";  // used when the gateway is off or does not answer
   std::vector<MeterConfig> meters;
 };
 

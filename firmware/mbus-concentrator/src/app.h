@@ -1,13 +1,15 @@
 // Shared application state between the M-Bus worker task and the web server.
 #pragma once
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include <vector>
 
 #include "config.h"
 #include "mbus.h"
 
 struct ScanResult {
-  uint8_t address;
+  uint8_t address;           // primary address the meter answered with
+  String secondary;          // secondary scan only
   uint32_t baud;
   bool detailed;  // REQ_UD2 answered
   uint32_t id;
@@ -22,7 +24,8 @@ struct Reading {
   String error;
   uint32_t atMillis = 0;
   time_t atEpoch = 0;
-  mbus::Telegram telegram;
+  mbus::Telegram telegram;  // header + raw frames only; records are dropped after the poll
+  size_t records = 0;
 };
 
 namespace app {
@@ -35,12 +38,22 @@ void applyConfig(const AppConfig &c);  // stores and persists, triggers poll
 
 // scan
 bool startScan(uint8_t from, uint8_t to, const std::vector<uint32_t> &bauds);
+bool startSecondaryScan(uint32_t baud);
+// Writes a new primary address into a meter (runs in the worker task).
+bool startSetAddress(const String &secondary, uint8_t address, uint32_t baud, String &err);
+String setAddressJson();
 void stopScan();
 String scanJson();
 
 // polling
 void requestPoll();
-String readingsJson();
+// Runs fn once in the M-Bus worker task in place of the next bus job, so the bus stays
+// idle meanwhile. Reuses the worker's stack instead of a second task (no PSRAM).
+// false if a job is already queued.
+bool runInWorker(void (*fn)());
+size_t meterCount();
+// One meter of /api/readings (decoded on demand from the stored raw frames).
+bool readingJson(size_t index, JsonDocument &doc);
 String statusJson();
 
 bool overload();
