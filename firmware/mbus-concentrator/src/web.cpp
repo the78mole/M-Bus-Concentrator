@@ -22,39 +22,25 @@ static void sendError(const String &msg, int code = 400) {
   sendJson(s, code);
 }
 
-// ArduinoJson pool in PSRAM: the readings document of a few meters needs tens of kB.
-struct PsramAllocator : ArduinoJson::Allocator {
-  void *allocate(size_t n) override {
-    void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    return p ? p : malloc(n);
-  }
-  void deallocate(void *p) override { free(p); }
-  void *reallocate(void *p, size_t n) override {
-    void *q = heap_caps_realloc(p, n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    return q ? q : heap_caps_realloc(p, n, MALLOC_CAP_8BIT);
-  }
-};
-static PsramAllocator psramAllocator;
-
-// Serializes into one buffer of the exact size and sends it with Content-Length,
-// so a client can tell a cut-off transfer from a complete one.
-static void sendDoc(const JsonDocument &doc) {
-  if (doc.overflowed()) return sendError("out of memory", 500);
-  size_t len = measureJson(doc);
-  char *buf = (char *)heap_caps_malloc(len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (!buf) buf = (char *)malloc(len + 1);
-  if (!buf) return sendError("out of memory", 500);
-  size_t n = serializeJson(doc, buf, len + 1);
-  server.setContentLength(n);
-  server.send(200, "application/json", "");
-  server.sendContent(buf, n);
-  free(buf);
-}
-
+// /api/readings: one JSON object per meter, sent as chunks, so only one decoded
+// meter is in RAM at a time (the board has no PSRAM).
 static void handleReadings() {
-  JsonDocument doc(&psramAllocator);
-  app::readingsJson(doc);
-  sendDoc(doc);
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  server.sendContent("[");
+  size_t n = app::meterCount();
+  for (size_t i = 0; i < n; i++) {
+    String part;
+    {
+      JsonDocument doc;
+      if (!app::readingJson(i, doc)) break;
+      if (i) part = ",";
+      serializeJson(doc, part);  // appends
+    }
+    server.sendContent(part);
+  }
+  server.sendContent("]");
+  server.sendContent("");  // end of chunked transfer
 }
 
 static void handleScanStart() {

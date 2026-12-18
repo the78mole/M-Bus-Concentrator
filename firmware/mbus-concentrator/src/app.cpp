@@ -17,7 +17,10 @@ static std::vector<Reading> g_readings;  // index matches g_cfg.meters
 
 // --- history: instantaneous values of the last hour, per meter, in RAM -------------
 static const uint32_t HISTORY_SECONDS = 3600;
-static const size_t HISTORY_MAX_SAMPLES = 360;  // one hour at the minimum interval of 10 s
+// One sample per 30 s at most (a newer poll replaces the last sample): 120 samples,
+// ~6 kB per meter. 10 s samples would need 3x that, too much without PSRAM.
+static const uint32_t HISTORY_MIN_SPACING = 30;
+static const size_t HISTORY_MAX_SAMPLES = HISTORY_SECONDS / HISTORY_MIN_SPACING;
 
 struct HistSeries {
   std::string name;
@@ -59,7 +62,11 @@ static void addHistory(size_t idx, const mbus::Telegram &t) {
     }
     if (std::isnan(s.v[col])) s.v[col] = (float)r.value;
   }
-  h.samples.push_back(std::move(s));
+  size_t n = h.samples.size();
+  if (n > 1 && h.samples[n - 1].t - h.samples[n - 2].t < HISTORY_MIN_SPACING)
+    h.samples.back() = std::move(s);  // last slot not 30 s wide yet: keep only its newest value
+  else
+    h.samples.push_back(std::move(s));
   uint32_t now = millis() / 1000;
   while (!h.samples.empty() &&
          (h.samples.size() > HISTORY_MAX_SAMPLES || now - h.samples.front().t > HISTORY_SECONDS))
@@ -350,15 +357,20 @@ static void doPoll() {
     r.atMillis = millis();
     time_t now = time(nullptr);
     r.atEpoch = now > 1700000000 ? now : 0;
-    Serial.printf("poll: %s (addr %d): %s, %u records\n", meters[i].name.c_str(), meters[i].address,
-                  r.ok ? "ok" : err.c_str(), (unsigned)r.telegram.records.size());
+    Serial.printf("poll: %s (addr %d): %s, %u records, heap %u\n", meters[i].name.c_str(), meters[i].address,
+                  r.ok ? "ok" : err.c_str(), (unsigned)r.telegram.records.size(), (unsigned)ESP.getFreeHeap());
     lock();
     // config may have changed meanwhile: only store if the meter is still the same
     if (i < g_cfg.meters.size() && g_cfg.meters[i].address == meters[i].address &&
         g_cfg.meters[i].secondary == meters[i].secondary && g_cfg.meters[i].baud == meters[i].baud) {
       if (g_readings.size() != g_cfg.meters.size()) g_readings.resize(g_cfg.meters.size());
-      g_readings[i] = r;
       if (r.ok) addHistory(i, r.telegram);
+      // Keep only the raw frames (~1 kB): the decoded records of a meter take ~15 kB
+      // and the board has no PSRAM. /api/readings decodes them again on demand.
+      r.records = r.telegram.records.size();
+      r.telegram.records.clear();
+      r.telegram.records.shrink_to_fit();
+      g_readings[i] = std::move(r);
       g_pollSeq++;
     }
     unlock();
@@ -442,49 +454,72 @@ String scanJson() {
   return out;
 }
 
-void readingsJson(JsonDocument &doc) {
-  JsonArray arr = doc.to<JsonArray>();
+size_t meterCount() {
   lock();
-  for (size_t i = 0; i < g_cfg.meters.size(); i++) {
-    const MeterConfig &m = g_cfg.meters[i];
-    JsonObject o = arr.add<JsonObject>();
-    o["index"] = i;
-    o["name"] = m.name;
-    o["address"] = m.address;
-    if (m.secondary.length()) o["secondary"] = m.secondary;
-    o["baud"] = m.baud;
-    o["polling"] = polling && pollIndex == (int)i;
-    if (i >= g_readings.size() || !g_readings[i].valid) continue;
+  size_t n = g_cfg.meters.size();
+  unlock();
+  return n;
+}
+
+bool readingJson(size_t i, JsonDocument &doc) {
+  JsonObject o = doc.to<JsonObject>();
+  mbus::Telegram t;  // decoded outside the lock from a copy of the raw frames
+  lock();
+  if (i >= g_cfg.meters.size()) { unlock(); return false; }
+  const MeterConfig &m = g_cfg.meters[i];
+  o["index"] = i;
+  o["name"] = m.name;
+  o["address"] = m.address;
+  if (m.secondary.length()) o["secondary"] = m.secondary;
+  o["baud"] = m.baud;
+  o["polling"] = polling && pollIndex == (int)i;
+  bool decode = false;
+  if (i < g_readings.size() && g_readings[i].valid) {
     const Reading &r = g_readings[i];
     o["ok"] = r.ok;
     o["error"] = r.error;
     o["age"] = (millis() - r.atMillis) / 1000;
     if (r.atEpoch) o["time"] = (uint32_t)r.atEpoch;
-    if (!r.ok) continue;
-    const mbus::Telegram &t = r.telegram;
-    o["id"] = t.id;
-    o["manufacturer"] = t.manufacturer;
-    o["version"] = t.version;
-    o["medium"] = t.medium;
-    o["mediumName"] = mbus::mediumName(t.medium);
-    o["access"] = t.access;
-    o["status"] = t.status;
-    o["frames"] = t.frames;
-    o["raw"] = t.raw;
-    JsonArray recs = o["records"].to<JsonArray>();
-    for (const auto &rec : t.records) {
-      JsonObject ro = recs.add<JsonObject>();
-      ro["name"] = rec.name;
-      if (rec.unit.length()) ro["unit"] = rec.unit;
-      if (rec.isNumber) ro["value"] = rec.value;
-      if (rec.text.length()) ro["text"] = rec.text;
-      ro["storage"] = rec.storage;
-      if (rec.tariff) ro["tariff"] = rec.tariff;
-      if (rec.subunit) ro["subunit"] = rec.subunit;
-      if (rec.function) ro["function"] = rec.function;
+    if (r.ok) {
+      t.raw = r.telegram.raw;
+      decode = true;
     }
   }
   unlock();
+  if (!decode) return true;
+  // a decoded meter needs ~15 kB plus the JSON; refuse rather than run out of memory
+  if (ESP.getMaxAllocHeap() < 12000 || ESP.getFreeHeap() < 30000) {
+    o["error"] = "low memory, try again";
+    return true;
+  }
+  std::vector<uint8_t> raw = std::move(t.raw);
+  std::string err;
+  if (!mbus::decodeFrames(raw.data(), raw.size(), t, err)) {
+    o["error"] = String("decode: ") + err.c_str();
+    return true;
+  }
+  o["id"] = t.id;
+  o["manufacturer"] = t.manufacturer;
+  o["version"] = t.version;
+  o["medium"] = t.medium;
+  o["mediumName"] = mbus::mediumName(t.medium);
+  o["access"] = t.access;
+  o["status"] = t.status;
+  o["frames"] = t.frames;
+  o["raw"] = mbus::rawHex(t);
+  JsonArray recs = o["records"].to<JsonArray>();
+  for (const auto &rec : t.records) {
+    JsonObject ro = recs.add<JsonObject>();
+    ro["name"] = rec.name;
+    if (rec.unit.length()) ro["unit"] = rec.unit;
+    if (rec.isNumber) ro["value"] = rec.value;
+    if (rec.text.length()) ro["text"] = rec.text;
+    ro["storage"] = rec.storage;
+    if (rec.tariff) ro["tariff"] = rec.tariff;
+    if (rec.subunit) ro["subunit"] = rec.subunit;
+    if (rec.function) ro["function"] = rec.function;
+  }
+  return true;
 }
 
 String statusJson() {

@@ -24,7 +24,8 @@ struct Reading {
   String error;
   uint32_t atMillis = 0;
   time_t atEpoch = 0;
-  mbus::Telegram telegram;
+  mbus::Telegram telegram;  // header + raw frames only; records are dropped after the poll
+  size_t records = 0;
 };
 
 namespace app {
@@ -46,7 +47,9 @@ String scanJson();
 
 // polling
 void requestPoll();
-void readingsJson(JsonDocument &doc);  // large (~8 kB per meter): stream it
+size_t meterCount();
+// One meter of /api/readings (decoded on demand from the stored raw frames).
+bool readingJson(size_t index, JsonDocument &doc);
 String statusJson();
 String historyJson(size_t meterIndex);  // last hour of current values
 

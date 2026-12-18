@@ -461,11 +461,36 @@ bool decodeLongFrame(const uint8_t *buf, size_t len, Telegram &t, bool &more, st
     err = "unsupported CI 0x" + hexByte(ci);
     return false;
   }
-  if (!t.raw.empty()) t.raw += "\n";
-  t.raw += toHex(buf, len);
+  t.raw.insert(t.raw.end(), buf, buf + len);
   t.frames++;
   more = parseRecords(data, dataLen, t.records);
   return true;
+}
+
+bool decodeFrames(const uint8_t *buf, size_t len, Telegram &t, std::string &err) {
+  t = Telegram();
+  size_t pos = 0;
+  while (pos + 4 <= len) {
+    size_t n = longFrameLength(buf + pos);
+    if (!n || pos + n > len) { err = "bad frame in raw data"; return false; }
+    bool more = false;
+    if (!decodeLongFrame(buf + pos, n, t, more, err)) return false;
+    pos += n;
+  }
+  return t.frames > 0;
+}
+
+std::string rawHex(const Telegram &t) {
+  std::string s;
+  size_t pos = 0;
+  while (pos + 4 <= t.raw.size()) {
+    size_t n = longFrameLength(t.raw.data() + pos);
+    if (!n || pos + n > t.raw.size()) break;
+    if (!s.empty()) s += "\n";
+    s += toHex(t.raw.data() + pos, n);
+    pos += n;
+  }
+  return s;
 }
 
 }  // namespace mbus

@@ -62,7 +62,7 @@ struct Telegram {
   uint8_t status = 0;
   uint8_t frames = 0;         // number of telegrams decoded (multi-telegram)
   std::vector<Record> records;
-  std::string raw;            // hex dump of all telegrams, one per line
+  std::vector<uint8_t> raw;   // all received long frames, back to back
 };
 
 // Builds a short frame (10 C A CS 16) into out[5].
@@ -91,6 +91,11 @@ bool decodeLongFrame(const uint8_t *buf, size_t len, Telegram &t, bool &more, st
 
 // Decodes variable data records. Returns true if DIF 0x1F was seen.
 bool parseRecords(const uint8_t *d, size_t n, std::vector<Record> &out);
+
+// Decodes a sequence of long frames (as in Telegram::raw) into t.
+bool decodeFrames(const uint8_t *buf, size_t len, Telegram &t, std::string &err);
+// Hex dump of t.raw, one line per frame.
+std::string rawHex(const Telegram &t);
 
 std::string manufacturerCode(uint16_t m);
 const char *mediumName(uint8_t medium);

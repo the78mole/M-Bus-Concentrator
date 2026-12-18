@@ -189,9 +189,19 @@ void test_zelsius_multi_telegram() {
   assertText(t.records[67 + 12], "Date", "2025-12-01", 44);
   assertText(t.records[90], "Date", "2025-01-01", 55);
 
+  std::string hex = rawHex(t);
   int lines = 1;
-  for (char ch : t.raw) lines += ch == '\n';
+  for (char ch : hex) lines += ch == '\n';
   TEST_ASSERT_EQUAL(4, lines);
+
+  // the stored raw frames decode to the same telegram
+  Telegram again;
+  std::string err;
+  TEST_ASSERT_TRUE_MESSAGE(decodeFrames(t.raw.data(), t.raw.size(), again, err), err.c_str());
+  TEST_ASSERT_EQUAL_UINT8(4, again.frames);
+  TEST_ASSERT_EQUAL_size_t(t.records.size(), again.records.size());
+  TEST_ASSERT_EQUAL_UINT32(t.id, again.id);
+  TEST_ASSERT_EQUAL_UINT8(t.address, again.address);
 }
 
 // --- synthetic records ---------------------------------------------------------

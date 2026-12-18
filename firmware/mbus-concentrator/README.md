@@ -130,7 +130,8 @@ The web UI has three tabs:
 
 The device keeps the current (storage 0) variable values (temperatures, power,
 flow, ...; not the monotonic counters like energy or volume) of the last hour per
-meter in RAM (max. 360 samples, i.e. one hour at the minimum interval of 10 s).
+meter in RAM, at most one sample per 30 s (120 samples, ~6 kB per meter; the board
+has no PSRAM).
 The history is lost on reboot.
 
 | Method | Path | Purpose |
@@ -138,7 +139,7 @@ The history is lost on reboot.
 | GET | `/` | Web UI |
 | GET | `/api/status` | uptime, overload, scan/poll state, seconds until next poll, time and NTP state |
 | GET | `/api/info` | WiFi details |
-| GET | `/api/readings` | last decoded telegram per configured meter |
+| GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
 | GET | `/api/history?meter=<i>` | last hour of current values: `{"series":[{"name","unit","v":[…]}],"t":[seconds ago…]}` |
 | POST | `/api/poll` | poll all meters now |
 | POST | `/api/ntp/sync` | sync the clock now |
