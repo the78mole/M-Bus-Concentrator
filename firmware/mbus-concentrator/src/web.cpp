@@ -269,8 +269,9 @@ static void idleProbe() {
   int fd = lwip_socket(AF_INET, SOCK_STREAM, 0);
   int e = fd < 0 ? errno : 0;
   if (fd >= 0) lwip_close(fd);
-  Serial.printf("web: idle %lus, heap %u, probe socket %d (errno %d)\n",
-                (unsigned long)((millis() - g_lastServed) / 1000), (unsigned)ESP.getFreeHeap(), fd, e);
+  Serial.printf("web: idle %lus, heap %u, probe socket %d (errno %d), wifi %d %s ch %d %d dBm\n",
+                (unsigned long)((millis() - g_lastServed) / 1000), (unsigned)ESP.getFreeHeap(), fd, e,
+                (int)WiFi.status(), WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), (int)WiFi.RSSI());
 }
 #endif
 

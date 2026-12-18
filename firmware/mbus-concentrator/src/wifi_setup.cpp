@@ -134,6 +134,15 @@ void begin(const char *hostname) {
   improv.onImprovError(onImprovError);
   improv.setCustomConnectWiFi(onImprovConnect);
 
+  // Log association changes (reason codes: esp_wifi_types.h, e.g. 8 = left, 200 = beacon timeout).
+  WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
+    if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+      Serial.printf("wifi: disconnected, reason %u\n", (unsigned)info.wifi_sta_disconnected.reason);
+    else if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED)
+      Serial.printf("wifi: associated, channel %u\n", (unsigned)info.wifi_sta_connected.channel);
+    else if (event == ARDUINO_EVENT_WIFI_STA_LOST_IP)
+      Serial.println("wifi: lost IP");
+  });
   g_ssid = ssid;
   g_pass = pass;
   if (ssid.length()) {
