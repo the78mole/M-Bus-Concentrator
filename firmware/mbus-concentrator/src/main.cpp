@@ -10,13 +10,21 @@
 #define ENV_HOSTNAME "mbus-concentrator"
 #endif
 
+static void led(uint8_t r, uint8_t g, uint8_t b) {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  rgbLedWrite(PIN_RGB_LED, r, g, b);
+#else
+  neopixelWrite(PIN_RGB_LED, r, g, b);
+#endif
+}
+
 static void updateLed() {
   static uint32_t last = 0;
   if (millis() - last < 250) return;
   last = millis();
-  if (app::overload()) neopixelWrite(PIN_RGB_LED, 24, 0, 0);       // red: bus overload
-  else if (!wifisetup::connected()) neopixelWrite(PIN_RGB_LED, 16, 10, 0);  // yellow: no WiFi
-  else neopixelWrite(PIN_RGB_LED, 0, 12, 0);                       // green: ok
+  if (app::overload()) led(24, 0, 0);      // red: bus overload
+  else if (!wifisetup::connected()) led(16, 10, 0);  // yellow: no WiFi
+  else led(0, 12, 0);                      // green: ok
 }
 
 void setup() {

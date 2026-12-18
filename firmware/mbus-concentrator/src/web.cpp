@@ -60,7 +60,7 @@ static void handleInfo() {
 }
 
 void begin() {
-  server.on("/", HTTP_GET, [] { server.send_P(200, "text/html; charset=utf-8", INDEX_HTML); });
+  server.on("/", HTTP_GET, [] { server.send(200, "text/html; charset=utf-8", INDEX_HTML); });
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/readings", HTTP_GET, [] { sendJson(app::readingsJson()); });

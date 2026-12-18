@@ -1,0 +1,98 @@
+# M-Bus concentrator firmware
+
+Firmware for the Olimex ESP32-S2-DevKit-Lipo with a TTL-to-M-Bus master module
+(wiring: [`hardware/`](../../hardware/README.md)). It reads M-Bus meters (e.g.
+Landis+Gyr heat meters) at a configurable interval and offers a web UI to scan
+the bus, pick meters and view their values.
+
+Built with [pioarduino](https://github.com/pioarduino/platform-espressif32)
+(PlatformIO with Arduino-ESP32 3.x / ESP-IDF 5).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph ESP32-S2
+        WEB[web.cpp<br/>WebServer + UI] -- REST/JSON --> APP[app.cpp<br/>state, scan, polling]
+        APP -- config --> NVS[(NVS<br/>Preferences)]
+        APP --> MBUS[mbus.cpp<br/>frames + decoder]
+        WIFI[wifi_setup.cpp<br/>.env / NVS / Improv]
+    end
+    Browser -- HTTP --> WEB
+    MBUS -- UART1 2400 8E1 --> MOD[TTL-M-Bus<br/>master module]
+    MOD -- M-Bus --> M1[Meter 1]
+    MOD -- M-Bus --> M2[Meter n]
+    USB[USB serial] -- Improv --> WIFI
+```
+
+The M-Bus worker runs as its own FreeRTOS task. It owns the UART and serves
+scan requests first, then polls the configured meters whenever the interval has
+elapsed or a poll is requested.
+
+```mermaid
+sequenceDiagram
+    participant W as Worker task
+    participant M as Meter
+    W->>M: SND_NKE (10 40 A CS 16)
+    M-->>W: E5
+    W->>M: REQ_UD2, FCB=1 (10 7B A CS 16)
+    M-->>W: RSP_UD (68 L L 68 08 A 72 ... 1F CS 16)
+    Note over W: DIF 1F = more data follows
+    W->>M: REQ_UD2, FCB toggled (10 5B A CS 16)
+    M-->>W: RSP_UD (last telegram)
+```
+
+## WiFi
+
+```mermaid
+flowchart TD
+    A[Boot] --> B{dev build and<br/>.env present?}
+    B -- yes --> C[Connect with .env credentials]
+    B -- no --> D{Credentials in NVS?}
+    D -- yes --> E[Connect with stored credentials]
+    D -- no --> F[Wait for Improv on USB serial]
+    F --> G[Improv sends SSID/password] --> H[Connect, store in NVS]
+```
+
+* **Development** (`pio run -e dev`): copy `.env.example` to `.env` (git-ignored)
+  and fill in `WIFI_SSID` / `WIFI_PASSWORD`. The values are compiled in.
+* **Release** (`pio run -e release`): no credentials in the binary. Configure
+  WiFi via [Improv](https://www.improv-wifi.com/) over the USB serial port, e.g.
+  with ESP Web Tools in the browser. Improv is active in dev builds too.
+
+After connecting, the device is reachable at `http://mbus-concentrator.local/`
+(hostname configurable via `HOSTNAME` in `.env`).
+
+## Build and flash
+
+```sh
+cd firmware/mbus-concentrator
+cp .env.example .env   # edit
+pio run -e dev -t upload
+pio device monitor
+```
+
+## Web UI and REST API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/` | Web UI |
+| GET | `/api/status` | uptime, overload, scan/poll state, seconds until next poll |
+| GET | `/api/info` | WiFi details |
+| GET | `/api/readings` | last decoded telegram per configured meter |
+| POST | `/api/poll` | poll all meters now |
+| GET/POST | `/api/scan` | scan state / start scan `{"from":0,"to":250,"bauds":[2400]}` |
+| POST | `/api/scan/stop` | abort scan |
+| GET/POST | `/api/config` | `{"interval":900,"meters":[{"name","address","baud"}]}` |
+| POST | `/api/reboot` | restart |
+
+Primary address 254 is the broadcast address: it works when exactly one meter
+is connected. With several meters, each needs its own primary address.
+
+## LED
+
+| Colour | Meaning |
+|---|---|
+| green | WiFi connected, bus ok |
+| yellow | no WiFi |
+| red | OVERLOAD from the M-Bus module (bus short or too many loads) |
