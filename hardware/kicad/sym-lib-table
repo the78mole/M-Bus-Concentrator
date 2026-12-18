@@ -1,0 +1,3 @@
+(sym_lib_table
+  (lib (name "mbus")(type "KiCad")(uri "${KIPRJMOD}/m-bus-concentrator.kicad_sym")(options "")(descr "M-Bus Concentrator project symbols"))
+)
