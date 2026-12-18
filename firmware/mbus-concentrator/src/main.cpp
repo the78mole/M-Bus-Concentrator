@@ -2,6 +2,7 @@
 #include <Arduino.h>
 
 #include "app.h"
+#include "auth.h"
 #include "mbus.h"
 #include "ntp_client.h"
 #include "pins.h"
@@ -58,6 +59,7 @@ void setup() {
   Serial.printf("\nM-Bus concentrator %s\n", FW_VERSION);
   ntpclient::begin();
   app::begin();
+  auth::begin();
   wifisetup::begin(ENV_HOSTNAME);
   web::begin();
 }
@@ -74,5 +76,6 @@ void loop() {
   timed("wifi", wifisetup::loop);
   timed("web", web::loop);
   updateLed();
+  auth::pollResetButton();
   delay(2);
 }

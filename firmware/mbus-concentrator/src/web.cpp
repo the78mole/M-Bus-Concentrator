@@ -3,10 +3,12 @@
 #include <ArduinoJson.h>
 #include <WebServer.h>
 #include <WiFi.h>
+#include <nvs.h>
 
 #include "wifi_setup.h"
 
 #include "app.h"
+#include "auth.h"
 #include "ntp_client.h"
 #include "web_ui.h"
 
@@ -98,6 +100,13 @@ static void handleInfo() {
   d["bssid"] = WiFi.BSSIDstr();
   d["channel"] = WiFi.channel();
   d["mac"] = WiFi.macAddress();
+  d["authEnabled"] = auth::enabled();
+  nvs_stats_t st;
+  if (nvs_get_stats(NULL, &st) == ESP_OK) {  // entries of 32 bytes in the default "nvs" partition
+    d["nvsUsed"] = st.used_entries;
+    d["nvsTotal"] = st.total_entries;
+  }
+  d["publicRead"] = auth::publicRead();
   d["hostname"] = WiFi.getHostname();
   d["chip"] = ESP.getChipModel();
   d["chipRev"] = ESP.getChipRevision();
@@ -114,10 +123,26 @@ static void handleInfo() {
   sendJson(s);
 }
 
+static void handleAuth() {
+  JsonDocument d;
+  if (deserializeJson(d, server.arg("plain"))) return sendError("invalid JSON");
+  if (d["password"].is<const char *>()) {
+    String pw = d["password"].as<const char *>();
+    if (pw.length() && pw.length() < 6) return sendError("password too short (min. 6)");
+    if (pw.length() > 64) return sendError("password too long");
+    auth::setPassword(pw);
+  }
+  if (d["publicRead"].is<bool>()) auth::setPublicRead(d["publicRead"]);
+  sendJson(String("{\"enabled\":") + (auth::enabled() ? "true" : "false") + ",\"publicRead\":" +
+           (auth::publicRead() ? "true" : "false") + "}");
+}
+
 void begin() {
+  server.addMiddleware([](WebServer &s, Middleware::Callback next) { return auth::check(s) ? next() : true; });
   server.on("/", HTTP_GET, [] { server.send(200, "text/html; charset=utf-8", INDEX_HTML); });
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
+  server.on("/api/auth", HTTP_POST, handleAuth);
   server.on("/api/readings", HTTP_GET, handleReadings);
   server.on("/api/wifi/aps", HTTP_GET, [] {
     JsonDocument d;

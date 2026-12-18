@@ -57,6 +57,7 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <tr><td>Chip</td><td id="iChip">–</td></tr>
 <tr><td>Flash / Firmware</td><td id="iFlash">–</td></tr>
 <tr><td>RAM (frei)</td><td id="iRam">–</td></tr>
+<tr><td>NVS (Konfiguration)</td><td id="iNvs">–</td></tr>
 <tr><td>M-Bus-Master</td><td>TTL-zu-M-Bus-Modul, ca. 27 V Ruhepegel, VIN aus 5 V (USB)</td></tr>
 <tr><td>UART</td><td>GPIO12 TX → TXD, GPIO13 RX ← RXD, 8E1</td></tr>
 <tr><td>OVERLOAD (GPIO14)</td><td id="iOvl">–</td></tr>
@@ -103,7 +104,13 @@ Baudrate <label><input type="checkbox" class="bd" value="300"> 300</label>
 <div class="row"><label><input type="checkbox" id="ntpGw"> Zuerst Default-Gateway fragen</label></div>
 <div class="row">NTP-Server <input id="ntp" placeholder="pool.ntp.org" style="width:14rem"> <button id="bNtp" class="sec">Jetzt synchronisieren</button><span id="ntpMsg" class="mut"></span></div>
 <div class="mut" style="font-size:.85rem">Mit Haken fragt das Gerät zuerst das Default-Gateway und nimmt den NTP-Server nur, wenn das Gateway nicht antwortet. Ohne Haken fragt es nur den NTP-Server. Gespeichert wird mit „Speichern“ oben.</div></section>
-<section><h2>Gerät</h2><div class="row"><button id="bReboot" class="sec">Neu starten</button><span class="mut" style="font-size:.85rem">Der Verlauf der letzten Stunde liegt nur im RAM und geht beim Neustart verloren.</span></div></section></div>
+<section><h2>Zugangsschutz</h2><p>Status: <b id="authState">–</b></p>
+<div class="row"><input type="password" id="pw1" placeholder="Neues Passwort" autocomplete="new-password"><input type="password" id="pw2" placeholder="Wiederholen" autocomplete="new-password">
+<button id="bPw">Passwort setzen</button><button id="bPwOff" class="sec">Schutz entfernen</button></div>
+<label style="display:block;margin-top:.6rem"><input type="checkbox" id="pubRead"> Status und Messwerte ohne Passwort lesbar (für Home Assistant o. Ä.)</label>
+<p id="pwMsg" class="mut"></p>
+<div class="mut" style="font-size:.85rem">Benutzername „admin“. Das Gerät speichert nur einen gesalzenen Hash. Passwort vergessen: BOOT-Taste am Board 5 s gedrückt halten, dann ist der Schutz entfernt. Die Verbindung ist unverschlüsseltes HTTP, das Passwort ist im WLAN also mitlesbar.</div></section>
+<section><h2>Gerät</h2><div class="row"><button id="bReboot" class="sec">Neu starten</button><span class="mut" style="font-size:.85rem">Der Verlauf der Diagramme liegt im Browser und bleibt beim Neustart erhalten.</span></div></section></div>
 </main>
 <script>
 const $=id=>document.getElementById(id);let cfg={interval:900,meters:[]},status={},lastSeq=-1,readingsList=[];
@@ -144,7 +151,7 @@ async function loadStatus(){try{status=await api('status');
 async function loadInfo(){try{const i=await api('info');$('sWifi').textContent=i.ssid+' ('+i.rssi+' dBm)';
  $('iChip').textContent=i.chip+' Rev. '+i.chipRev+', '+i.cpuMHz+' MHz';$('iFlash').textContent=bytes(i.flash)+', Firmware '+bytes(i.sketch)+' (frei '+bytes(i.sketchFree)+')';
  $('iRam').textContent='Heap '+bytes(status.heap||0)+' von '+bytes(i.heapSize)+(i.psram?', PSRAM '+bytes(i.psramFree)+' von '+bytes(i.psram):'');
- $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iAp').textContent=(i.bssid||'–')+(i.channel?', Kanal '+i.channel:'');$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;$('iSdk').textContent=i.sdk}catch(e){}}
+ $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iAp').textContent=(i.bssid||'–')+(i.channel?', Kanal '+i.channel:'');$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;if(i.nvsTotal)$('iNvs').textContent=i.nvsUsed+' von '+i.nvsTotal+' Einträgen belegt ('+Math.round(i.nvsUsed*100/i.nvsTotal)+' %, je 32 Byte)';$('authState').textContent=i.authEnabled?'Passwort gesetzt'+(i.publicRead?', Status und Messwerte frei lesbar':''):'kein Passwort, Oberfläche offen';$('authState').className=i.authEnabled?'ok':'';$('pubRead').checked=!!i.publicRead;$('iSdk').textContent=i.sdk}catch(e){}}
 
 async function loadAps(){try{const a=await api('wifi/aps');
  $('aps').innerHTML=a.aps.length?a.aps.map(x=>'<tr'+(x.connected?' style="font-weight:600"':'')+'><td style="white-space:nowrap">'+(x.connected?'<span class="ok" title="verbunden">●</span> ':'<span style="visibility:hidden">●</span> ')+esc(x.bssid)+'</td><td class="num">'+x.channel+'</td><td class="num" style="white-space:nowrap">'+x.rssi+' dBm</td></tr>').join(''):'<tr><td colspan="3" class="mut">'+(a.scanning?'Suche läuft …':'keine gefunden')+'</td></tr>';
@@ -246,6 +253,10 @@ $('ntpGw').addEventListener('change',e=>{cfg.ntpGateway=e.target.checked;markDir
 $('bNtp').onclick=async()=>{try{await post('ntp/sync');$('ntpMsg').textContent='Anfrage gesendet.';setTimeout(async()=>{await loadStatus();$('ntpMsg').textContent=ntpText(status.ntp)},3500)}catch(e){$('ntpMsg').textContent='Fehler: '+e.message}};
 $('bAdd').onclick=()=>{cfg.meters.push({name:'Zähler '+(cfg.meters.length+1),address:0,baud:2400});renderCfg();markDirty()};
 $('bSave').onclick=async()=>{try{cfg=await post('config',cfg);renderCfg();markDirty('Gespeichert, Abfrage gestartet.');open.clear();localStorage.setItem('open','[]');setTimeout(loadReadings,1500)}catch(e){markDirty('Fehler: '+e.message)}};
+async function setAuth(b){try{await post('auth',b);$('pwMsg').textContent='Gespeichert.';$('pw1').value=$('pw2').value='';loadInfo()}catch(e){$('pwMsg').textContent='Fehler: '+e.message}}
+$('bPw').onclick=()=>{const a=$('pw1').value,b=$('pw2').value;if(a.length<6){$('pwMsg').textContent='Mindestens 6 Zeichen.';return}if(a!=b){$('pwMsg').textContent='Die Eingaben stimmen nicht überein.';return}setAuth({password:a})};
+$('bPwOff').onclick=()=>{if(confirm('Passwortschutz entfernen?'))setAuth({password:''})};
+$('pubRead').onchange=e=>setAuth({publicRead:e.target.checked});
 $('bReboot').onclick=async()=>{if(!confirm('Gerät neu starten?'))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
 
 // ---- scan

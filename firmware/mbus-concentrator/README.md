@@ -135,6 +135,15 @@ every poll the page stores the current (storage 0) variable values
 volume) of each meter, keeps the last hour and persists it in `localStorage`.
 Values are only collected while the page is open.
 
+### Web UI password
+
+Optional HTTP Basic Auth (user `admin`) for the UI and the whole API, set under
+*Einstellungen → Zugangsschutz*. Only a salted SHA-256 hash is stored in NVS.
+`/api/status` and `/api/readings` can be left readable without password (for
+Home Assistant). Forgotten password: hold the BOOT button for 5 s. Dev builds
+take an initial password from `WEB_PASSWORD` in `.env` while none is stored.
+The connection is plain HTTP, so the password can be sniffed on the WLAN.
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/` | Web UI |
@@ -142,6 +151,7 @@ Values are only collected while the page is open.
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
 | POST | `/api/poll` | poll all meters now |
+| POST | `/api/auth` | `{"password":"…"}` sets the web UI password (empty = no protection), `{"publicRead":true}` leaves status/readings readable without it |
 | GET | `/api/wifi/aps` | APs with the configured SSID from the last scan (BSSID, channel, RSSI, connected) |
 | POST | `/api/wifi/aps` | scan for APs in the background (~2–3 s, briefly disturbs WiFi) |
 | POST | `/api/wifi/reconnect` | reconnect, picking the strongest AP of the SSID |

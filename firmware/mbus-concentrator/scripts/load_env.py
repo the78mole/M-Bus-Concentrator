@@ -5,7 +5,8 @@ Import("env")  # noqa: F821
 import os
 
 KEYS = ("WIFI_SSID", "WIFI_PASSWORD", "HOSTNAME",
-        "MQTT_HOST", "MQTT_PORT", "MQTT_USER", "MQTT_PASSWORD", "MQTT_BASE_TOPIC")
+        "MQTT_HOST", "MQTT_PORT", "MQTT_USER", "MQTT_PASSWORD", "MQTT_BASE_TOPIC",
+        "WEB_PASSWORD")
 project_dir = env.subst("$PROJECT_DIR")  # noqa: F821
 candidates = [os.path.join(project_dir, ".env"), os.path.join(project_dir, "..", ".env")]
 
