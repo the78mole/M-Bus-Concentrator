@@ -152,22 +152,24 @@ into `config` automatically. After that, updates go over the network:
 
 * Web UI: *Einstellungen → Firmware-Update*, select `firmware.bin`.
 * GitHub releases: the settings list the releases of this repository (newest
-  first, latest preselected). The browser only fetches the list; the device
-  downloads the `.bin` asset itself over HTTPS (GitHub sends no CORS headers for
-  assets). GitHub serves RSA certificate chains the ESP cannot verify without
-  PSRAM, so instead the written image must match the SHA-256 GitHub publishes
-  for the asset (`digest`), else the old firmware stays. Without a SHA-256 the
-  certificate is checked against the root CAs in `src/github_ca.h`.
-  The download runs in the M-Bus worker, so polling pauses meanwhile. Releases come from
+  first, latest preselected). The browser downloads the image from GitHub Pages
+  (`https://the78mole.github.io/M-Bus-Concentrator/fw/<asset>.bin`) and uploads
+  it to the device like a file; the device checks it against the SHA-256 GitHub
+  publishes for the release asset and keeps the old firmware on a mismatch.
+  Why not directly: release assets come without CORS headers (the browser may not
+  read them), and the ESP32-S2 without PSRAM has too little RAM for TLS next to
+  the web server. So the workflows copy every image to the `gh-pages` branch
+  (`.github/scripts/pages-firmware.sh`). Releases come from
   `.github/workflows/release.yml` when a tag `v*` is pushed; the version is
-  taken from the tag (`scripts/version.py`, else `git describe`).
+  taken from the tag (`scripts/version.py`, else `git describe`). A new build
+  takes a few minutes to appear on Pages.
 * Test builds: every pull request from this repository is published as
   pre-release `pr-<number>` (`.github/workflows/pr-firmware.yml`, removed when
-  the PR closes); tick "Testversionen anzeigen" to list it.
-* Any URL: the settings also take a free `http(s)://…` URL, e.g. a LAN server
-  (`python -m http.server` in `.pio/build/dev`), with an optional SHA-256.
-  HTTPS needs a host whose certificate chains to one of the built-in root CAs,
-  or a SHA-256 for GitHub asset URLs.
+  the PR closes, also from Pages); tick "Testversionen anzeigen" to list it.
+* Any URL, with an optional SHA-256: `http://…` (e.g. `python -m http.server` in
+  `.pio/build/dev` on the LAN) is downloaded by the device itself (polling pauses
+  meanwhile); `https://…` is downloaded by the browser, so that server must send
+  CORS headers.
 * PlatformIO: `WEB_PASSWORD=… pio run -e ota -t upload` (uploads to
   `mbus-concentrator.local`; the password only if one is set).
 
@@ -189,9 +191,9 @@ The connection is plain HTTP, so the password can be sniffed on the WLAN.
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
 | POST | `/api/poll` | poll all meters now |
-| POST | `/api/ota` | multipart upload of `firmware.bin` into the inactive OTA slot, reboots on success |
-| POST | `/api/ota/github` | `{"url":"http(s)://…","sha256":"…"}`: device downloads and installs the firmware (release asset or any URL); `sha256` optional, required for GitHub asset hosts |
-| GET | `/api/ota/github` | download state: `state` (idle/download/done/error), `done`, `total`, `error` |
+| POST | `/api/ota` | multipart upload of `firmware.bin` into the inactive OTA slot, reboots on success; optional `?sha256=<hex or sha256:hex>`: the image must match |
+| POST | `/api/ota/url` | `{"url":"http://…","sha256":"…"}`: device downloads and installs the firmware (plain HTTP only; `sha256` optional) |
+| GET | `/api/ota/url` | download state: `state` (idle/download/done/error), `done`, `total`, `error` |
 | POST | `/api/auth` | `{"password":"…"}` sets the web UI password (empty = no protection), `{"publicRead":true}` leaves status/readings readable without it |
 | GET | `/api/wifi/aps` | APs with the configured SSID from the last scan (BSSID, channel, RSSI, connected) |
 | POST | `/api/wifi/aps` | scan for APs in the background (~2–3 s, briefly disturbs WiFi) |

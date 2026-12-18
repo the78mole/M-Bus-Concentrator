@@ -4,7 +4,7 @@
 #include <Update.h>
 
 #include "app.h"
-#include "github_ota.h"
+#include "url_ota.h"
 #include "mbus.h"
 #include "pins.h"
 #include "wifi_setup.h"
@@ -36,7 +36,7 @@ static Rgb rolling() {
   return {mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b)};
 }
 
-static bool updating() { return Update.isRunning() || githubota::running(); }
+static bool updating() { return Update.isRunning() || urlota::running(); }
 static bool busActive() { return millis() - mbus::lastActivityMs() < 80; }
 static bool flickerOn() { return busActive() && (millis() / 40) % 2 == 0; }
 static bool noWifi() { return !wifisetup::connected(); }

@@ -163,7 +163,7 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  range250:'0 bis 250',takenBy:'schon vergeben an {0}',setting:'wird gesetzt …',addrSet:'✓ Adresse {0} gesetzt',addr0:' (manche Zähler lehnen Adresse 0, den Werkszustand, ab)',
  dupPrimary:'Primäradresse {0} ist mehrfach vergeben, erst mit „Setzen“ eindeutig machen.',already:'{0} ist schon konfiguriert.',alreadyAddr:'Adresse {0} ist schon konfiguriert.',
  meter:'Zähler',adoptedSec:'Zähler per Sekundäradresse übernommen und gespeichert.',adoptedPri:'Zähler per Primäradresse {0} übernommen und gespeichert.',
- ghRelease:'Release von GitHub:',ghInstall:'Installieren',ghNotes:'Release-Notes',ghLatest:'neueste',ghPre:'Vorabversion',ghInstalled:'installiert',ghLoading:'lade Releases …',ghNone:'Noch keine Releases mit Firmware auf GitHub.',ghOffline:'GitHub nicht erreichbar ({0}). Der Browser braucht Internetzugang für die Liste.',ghConfirm:'Firmware {0} von GitHub installieren? Das Gerät lädt sie selbst herunter und startet danach neu.',ghStarting:'Gerät lädt herunter …',ghProgress:'Gerät lädt herunter … {0} %',ghDone:'Installiert, das Gerät startet neu …',otaManual:'Oder eine Firmware-Datei von Hand hochladen:',ghShowPre:'Auch Testversionen anzeigen (Vorabversionen, PR-Builds „pr-N“)',ghUrl:'Oder von URL:',ghUrlConfirm:'Firmware von {0} installieren? Das Gerät lädt sie selbst herunter und startet danach neu.',ghShaPh:'SHA-256 (für GitHub-URLs nötig)'},
+ ghRelease:'Release von GitHub:',ghInstall:'Installieren',ghNotes:'Release-Notes',ghLatest:'neueste',ghPre:'Vorabversion',ghInstalled:'installiert',ghLoading:'lade Releases …',ghNone:'Noch keine Releases mit Firmware auf GitHub.',ghOffline:'GitHub nicht erreichbar ({0}). Der Browser braucht Internetzugang für die Liste.',ghConfirm:'Firmware {0} installieren? Der Browser lädt sie von GitHub und überträgt sie ans Gerät, das danach neu startet.',ghStarting:'Gerät lädt herunter …',ghProgress:'Gerät lädt herunter … {0} %',ghDone:'Installiert, das Gerät startet neu …',otaManual:'Oder eine Firmware-Datei von Hand hochladen:',ghShowPre:'Auch Testversionen anzeigen (Vorabversionen, PR-Builds „pr-N“)',ghUrl:'Oder von URL:',ghUrlConfirm:'Firmware von {0} installieren? Das Gerät startet danach neu.',ghShaPh:'SHA-256 (optional)',ghFetch:'Browser lädt herunter … {0} %',ghFetchErr:'Download fehlgeschlagen ({0}). Fremde HTTPS-Server müssen CORS erlauben; neue Builds erscheinen erst nach ein paar Minuten auf GitHub Pages.'},
 en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'Meters',tabSettings:'Settings',
  hw:'Hardware',hwBoard:'Controller board',hwFlash:'Flash / firmware',hwRam:'RAM (free)',hwMaster:'M-Bus master',hwMasterV:'TTL to M-Bus module, approx. 27 V idle level, VIN from 5 V (USB)',
  hwLed:'Status LED (GPIO18)',hwLedV:'green = ok, yellow = no WiFi, red = overload, flickering blue = M-Bus traffic, rolling red/blue/green = firmware update',
@@ -201,7 +201,7 @@ en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'
  range250:'0 to 250',takenBy:'already used by {0}',setting:'setting …',addrSet:'✓ address {0} set',addr0:' (some meters refuse address 0, the factory default)',
  dupPrimary:'Primary address {0} is used more than once, make it unique with “Set” first.',already:'{0} is already configured.',alreadyAddr:'Address {0} is already configured.',
  meter:'Meter',adoptedSec:'Meter added via secondary address and saved.',adoptedPri:'Meter added via primary address {0} and saved.',
- ghRelease:'Release from GitHub:',ghInstall:'Install',ghNotes:'Release notes',ghLatest:'latest',ghPre:'pre-release',ghInstalled:'installed',ghLoading:'loading releases …',ghNone:'No releases with firmware on GitHub yet.',ghOffline:'GitHub not reachable ({0}). The browser needs internet access for the list.',ghConfirm:'Install firmware {0} from GitHub? The device downloads it itself and restarts afterwards.',ghStarting:'Device is downloading …',ghProgress:'Device is downloading … {0} %',ghDone:'Installed, the device is restarting …',otaManual:'Or upload a firmware file by hand:',ghShowPre:'Also show test versions (pre-releases, PR builds “pr-N”)',ghUrl:'Or from URL:',ghUrlConfirm:'Install firmware from {0}? The device downloads it itself and restarts afterwards.',ghShaPh:'SHA-256 (required for GitHub URLs)'}};
+ ghRelease:'Release from GitHub:',ghInstall:'Install',ghNotes:'Release notes',ghLatest:'latest',ghPre:'pre-release',ghInstalled:'installed',ghLoading:'loading releases …',ghNone:'No releases with firmware on GitHub yet.',ghOffline:'GitHub not reachable ({0}). The browser needs internet access for the list.',ghConfirm:'Install firmware {0}? The browser downloads it from GitHub and sends it to the device, which restarts afterwards.',ghStarting:'Device is downloading …',ghProgress:'Device is downloading … {0} %',ghDone:'Installed, the device is restarting …',otaManual:'Or upload a firmware file by hand:',ghShowPre:'Also show test versions (pre-releases, PR builds “pr-N”)',ghUrl:'Or from URL:',ghUrlConfirm:'Install firmware from {0}? The device restarts afterwards.',ghShaPh:'SHA-256 (optional)',ghFetch:'Browser downloading … {0} %',ghFetchErr:'Download failed ({0}). Other HTTPS servers must allow CORS; new builds take a few minutes to appear on GitHub Pages.'}};
 const LANG_NAMES={de:'Deutsch',en:'English'};
 function pickLang(){const s=localStorage.getItem('lang');if(L[s])return s;for(const l of navigator.languages||[navigator.language||'']){const b=l.slice(0,2).toLowerCase();if(L[b])return b}return 'en'}
 let lang=pickLang();
@@ -358,13 +358,17 @@ async function setAuth(b){try{await post('auth',b);$('pwMsg').textContent=t('sav
 $('bPw').onclick=()=>{const a=$('pw1').value,b=$('pw2').value;if(a.length<6){$('pwMsg').textContent=t('pwShort');return}if(a!=b){$('pwMsg').textContent=t('pwMismatch');return}setAuth({password:a})};
 $('bPwOff').onclick=()=>{if(confirm(t('pwOffQ')))setAuth({password:''})};
 $('pubRead').onchange=e=>setAuth({publicRead:e.target.checked});
-$('bOta').onclick=()=>{const f=$('otaFile').files[0];if(!f){$('otaMsg').textContent=t('otaPick');return}
- const fd=new FormData();fd.append('firmware',f,f.name);const x=new XMLHttpRequest();x.open('POST','/api/ota');$('bOta').disabled=true;
- x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);$('otaProg').style.width=p+'%';$('otaMsg').textContent=t('otaProgress',p)}};
- x.onload=()=>{if(x.status==200){$('otaMsg').textContent=t('otaDone');setTimeout(()=>location.reload(),15000)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$('otaMsg').textContent=t('error',m);$('bOta').disabled=false}};
- x.onerror=()=>{$('otaMsg').textContent=t('connLost');$('bOta').disabled=false};x.send(fd)};
-// ---- firmware from GitHub releases: the browser lists them, the device downloads the asset itself
-const REPO='the78mole/M-Bus-Concentrator';let releases=[],ghLoaded=false;
+// uploads a firmware image to the device; sha (optional): the device rejects a different image
+function setOtaBusy(b){$('bGh').disabled=$('bGhUrl').disabled=$('bOta').disabled=b}
+function uploadFw(blob,name,sha,bar,msg){const fd=new FormData();fd.append('firmware',blob,name);const x=new XMLHttpRequest();
+ x.open('POST','/api/ota'+(sha?'?sha256='+encodeURIComponent(sha):''));setOtaBusy(true);
+ x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);$(bar).style.width=p+'%';$(msg).textContent=t('otaProgress',p)}};
+ x.onload=()=>{if(x.status==200){$(msg).textContent=t('otaDone');setTimeout(()=>location.reload(),15000)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$(msg).textContent=t('error',m);setOtaBusy(false)}};
+ x.onerror=()=>{$(msg).textContent=t('connLost');setOtaBusy(false)};x.send(fd)}
+$('bOta').onclick=()=>{const f=$('otaFile').files[0];if(!f){$('otaMsg').textContent=t('otaPick');return}uploadFw(f,f.name,'','otaProg','otaMsg')};
+// ---- firmware from GitHub releases: the browser lists them and downloads the image from GitHub Pages
+// (release assets have no CORS headers; the release/PR workflows copy each image to Pages)
+const REPO='the78mole/M-Bus-Concentrator',PAGES='https://the78mole.github.io/M-Bus-Concentrator/fw/';let releases=[],ghLoaded=false;
 async function loadReleases(){$('ghMsg').textContent=t('ghLoading');
  try{const r=await fetch('https://api.github.com/repos/'+REPO+'/releases?per_page=50');if(!r.ok)throw new Error(r.status);
   releases=(await r.json()).filter(x=>!x.draft).map(x=>({tag:x.tag_name,date:x.published_at||x.created_at,pre:x.prerelease,notes:x.html_url,
@@ -380,14 +384,26 @@ function renderReleases(){if(!ghLoaded)return;const list=shownReleases();
 const selRelease=()=>shownReleases()[$('ghRel').value];
 function ghNotes(){const x=selRelease();$('ghNotes').href=x?x.notes:'#';$('ghNotes').style.visibility=x?'':'hidden'}
 $('ghRel').onchange=ghNotes;$('ghPre').onchange=renderReleases;
-async function ghInstall(url,sha256,label,q){if(!confirm(t(q,label)))return;
- try{await post('ota/github',{url,sha256});$('bGh').disabled=$('bGhUrl').disabled=true;$('ghMsg').textContent=t('ghStarting');pollGh()}catch(e){$('ghMsg').textContent=t('error',e.message)}}
-$('bGh').onclick=()=>{const x=selRelease();if(x)ghInstall(x.asset.browser_download_url,x.asset.digest||'',x.tag,'ghConfirm')};
-$('bGhUrl').onclick=()=>{const u=$('ghUrlIn').value.trim();if(!/^https?:\/\//.test(u)){$('ghMsg').textContent=t('error','http(s)://…');return}ghInstall(u,$('ghShaIn').value.trim(),u,'ghUrlConfirm')};
-async function pollGh(){let st;try{st=await api('ota/github')}catch(e){setTimeout(pollGh,1500);return}
- if(st.state=='download'){const p=st.total?Math.round(st.done*100/st.total):0;$('ghProg').style.width=p+'%';$('ghMsg').textContent=t('ghProgress',p);setTimeout(pollGh,1000)}
+async function fetchFw(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+ const total=+r.headers.get('content-length')||0,rd=r.body.getReader(),parts=[];let n=0;
+ for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;
+  if(total){const p=Math.round(n*100/total);$('ghProg').style.width=p+'%';$('ghMsg').textContent=t('ghFetch',p)}}
+ return new Blob(parts)}
+// browser download (HTTPS needs CORS), then upload like a file
+async function ghInstall(url,sha,label,q){if(!confirm(t(q,label)))return;setOtaBusy(true);$('ghMsg').textContent=t('ghFetch',0);
+ let blob;try{blob=await fetchFw(url)}catch(e){$('ghMsg').textContent=t('ghFetchErr',e.message);setOtaBusy(false);return}
+ uploadFw(blob,url.split('?')[0].split('/').pop()||'firmware.bin',sha,'ghProg','ghMsg')}
+$('bGh').onclick=()=>{const x=selRelease();if(!x)return;const sha=x.asset.digest||'';
+ ghInstall(PAGES+x.asset.name+(sha?'?'+sha.slice(-12):''),sha,x.tag,'ghConfirm')};
+// plain http:// (LAN server): the device downloads it itself
+async function urlInstall(url,sha256){if(!confirm(t('ghUrlConfirm',url)))return;
+ try{await post('ota/url',{url,sha256});setOtaBusy(true);$('ghMsg').textContent=t('ghStarting');pollUrl()}catch(e){$('ghMsg').textContent=t('error',e.message)}}
+$('bGhUrl').onclick=()=>{const u=$('ghUrlIn').value.trim(),sha=$('ghShaIn').value.trim();
+ if(/^http:\/\//.test(u))urlInstall(u,sha);else if(/^https:\/\//.test(u))ghInstall(u,sha,u,'ghUrlConfirm');else $('ghMsg').textContent=t('error','http(s)://…')};
+async function pollUrl(){let st;try{st=await api('ota/url')}catch(e){setTimeout(pollUrl,1500);return}
+ if(st.state=='download'){const p=st.total?Math.round(st.done*100/st.total):0;$('ghProg').style.width=p+'%';$('ghMsg').textContent=t('ghProgress',p);setTimeout(pollUrl,1000)}
  else if(st.state=='done'){$('ghProg').style.width='100%';$('ghMsg').textContent=t('ghDone');setTimeout(()=>location.reload(),20000)}
- else if(st.state=='error'){$('ghMsg').textContent=t('error',st.error||'?');$('bGh').disabled=$('bGhUrl').disabled=false}}
+ else if(st.state=='error'){$('ghMsg').textContent=t('error',st.error||'?');setOtaBusy(false)}}
 $('bReboot').onclick=async()=>{if(!confirm(t('rebootQ')))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
 
 // ---- scan

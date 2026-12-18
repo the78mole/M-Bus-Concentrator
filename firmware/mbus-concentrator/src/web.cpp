@@ -11,8 +11,9 @@
 
 #include "app.h"
 #include "auth.h"
-#include "github_ota.h"
+#include "ota_verify.h"
 #include "status_led.h"
+#include "url_ota.h"
 #include "ntp_client.h"
 #include "web_ui.h"
 
@@ -149,7 +150,7 @@ static void handleAuth() {
 }
 
 // --- OTA: firmware upload into the inactive app slot, then reboot ------------------
-static String g_otaError;
+static String g_otaError, g_otaSha256;
 static bool g_otaDenied = false;
 
 // Runs while the body arrives, i.e. before the auth middleware: check the password here.
@@ -160,7 +161,9 @@ static void handleOtaUpload() {
     g_otaDenied = !auth::allowed(server);
     if (g_otaDenied) return;
     Serial.printf("ota: receiving %s\n", u.filename.c_str());
-    if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) g_otaError = Update.errorString();
+    // optional ?sha256=…: the written image must match, else the old firmware stays
+    if (!otaverify::normalize(server.arg("sha256"), g_otaSha256)) g_otaError = "SHA-256 must be 64 hex digits";
+    else if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) g_otaError = Update.errorString();
   } else if (g_otaDenied || g_otaError.length()) {
     return;
   } else if (u.status == UPLOAD_FILE_WRITE) {
@@ -168,7 +171,8 @@ static void handleOtaUpload() {
     statusled::tick();  // the upload blocks loop(), keep the LED rolling
   } else if (u.status == UPLOAD_FILE_END) {
     if (!Update.end(true)) g_otaError = Update.errorString();
-    else Serial.printf("ota: %u bytes written, rebooting\n", (unsigned)u.totalSize);
+    else if (otaverify::check(g_otaSha256, u.totalSize, g_otaError))
+      Serial.printf("ota: %u bytes written, rebooting\n", (unsigned)u.totalSize);
   } else if (u.status == UPLOAD_FILE_ABORTED) {
     Update.abort();
     g_otaError = "upload aborted";
@@ -193,16 +197,16 @@ void begin() {
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/auth", HTTP_POST, handleAuth);
   server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
-  server.on("/api/ota/github", HTTP_POST, [] {
+  server.on("/api/ota/url", HTTP_POST, [] {
     JsonDocument d;
     if (deserializeJson(d, server.arg("plain"))) return sendError("invalid JSON");
     String err;
-    if (!githubota::start(d["url"] | "", d["sha256"] | "", err)) return sendError(err, 409);
+    if (!urlota::start(d["url"] | "", d["sha256"] | "", err)) return sendError(err, 409);
     sendJson("{\"ok\":true}");
   });
-  server.on("/api/ota/github", HTTP_GET, [] {
+  server.on("/api/ota/url", HTTP_GET, [] {
     JsonDocument d;
-    githubota::statusJson(d.to<JsonObject>());
+    urlota::statusJson(d.to<JsonObject>());
     String s;
     serializeJson(d, s);
     sendJson(s);

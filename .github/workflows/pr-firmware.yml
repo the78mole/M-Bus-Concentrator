@@ -4,11 +4,13 @@ name: PR firmware
 # publishes it as pre-release "pr-<number>" (tag moves with each push), so the device
 # can install it from Einstellungen -> Firmware-Update ("Testversionen anzeigen") or
 # from the fixed URL .../releases/download/pr-<number>/mbus-concentrator-pr-<number>.bin.
-# Closing the pull request deletes the pre-release and its tag.
+# The image is also copied to GitHub Pages (fw/, see .github/scripts/pages-firmware.sh),
+# where the web UI fetches it. Closing the pull request deletes the pre-release, its tag
+# and the Pages copy.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    paths: ["firmware/**", ".github/workflows/pr-firmware.yml"]
+    paths: ["firmware/**", ".github/workflows/pr-firmware.yml", ".github/scripts/pages-firmware.sh"]
 
 permissions:
   contents: write
@@ -48,6 +50,9 @@ jobs:
           gh release create "$TAG" "$RUNNER_TEMP/mbus-concentrator-$TAG.bin" --prerelease \
             --target "${{ github.event.pull_request.head.sha }}" --title "PR #${{ github.event.pull_request.number }} (test build)" \
             --notes "Test build of ${{ github.event.pull_request.html_url }} at ${{ github.event.pull_request.head.sha }}. Removed when the pull request is closed."
+      - name: Publish to GitHub Pages
+        working-directory: .
+        run: .github/scripts/pages-firmware.sh add "$RUNNER_TEMP/mbus-concentrator-$TAG.bin"
 
   cleanup:
     if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
@@ -55,4 +60,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v5
       - run: gh release delete "pr-${{ github.event.pull_request.number }}" --cleanup-tag --yes --repo "${{ github.repository }}" || true
+      - run: .github/scripts/pages-firmware.sh remove "mbus-concentrator-pr-${{ github.event.pull_request.number }}.bin"
