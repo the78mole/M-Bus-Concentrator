@@ -35,7 +35,11 @@ for attempt in 1 2 3; do
   git add -A
   git diff --cached --quiet && { echo "gh-pages unchanged"; exit 0; }
   git commit -qm "firmware: $cmd $*"
-  git push -q origin gh-pages && exit 0
+  if git push -q origin gh-pages; then
+    # Pages (branch source) normally rebuilds on push; ask explicitly in case a token push doesn't
+    [ -n "${GH_TOKEN:-}" ] && gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" >/dev/null 2>&1 || true
+    exit 0
+  fi
   echo "push failed (attempt $attempt), retrying"; sleep $((attempt * 5))
 done
 exit 1

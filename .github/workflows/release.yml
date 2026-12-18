@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  pages: write
 
 defaults:
   run:
@@ -52,4 +53,6 @@ jobs:
       # copy for the web UI update (GitHub Pages sends CORS headers, release assets don't)
       - name: Publish to GitHub Pages
         working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: .github/scripts/pages-firmware.sh add "$GITHUB_WORKSPACE/dist/mbus-concentrator-$GITHUB_REF_NAME.bin"
