@@ -111,6 +111,7 @@ const id8=v=>String(v).padStart(8,'0');
 function showTab(t){if(!$('t-'+t))t='overview';document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('act',e.id=='t-'+t));
  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 
 // ---- status / overview
 async function loadStatus(){try{status=await api('status');
@@ -152,7 +153,7 @@ $('meters').addEventListener('click',async e=>{const ph=e.target.closest('.ph');
 
 // ---- charts: one series per chart (small multiples), fixed 60 min window
 function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
-function niceTicks(lo,hi,n){if(lo==hi){const d=Math.abs(lo)*0.01||1;lo-=d;hi+=d}const raw=(hi-lo)/n,mag=Math.pow(10,Math.floor(Math.log10(raw))),
+function niceTicks(lo,hi,n){if(lo==hi){const d=Math.abs(lo)*0.001||1;lo-=d;hi+=d}const raw=(hi-lo)/n,mag=Math.pow(10,Math.floor(Math.log10(raw))),
  step=[1,2,2.5,5,10].map(f=>f*mag).find(s=>s>=raw);const a=Math.floor(lo/step)*step,b=Math.ceil(hi/step)*step,t=[];for(let x=a;x<=b+step/2;x+=step)t.push(+x.toPrecision(12));return t}
 function drawChart(cv,hover){const i=cv.dataset.i,k=cv.dataset.k,hs=hist[i];if(!hs||!cv.isConnected)return;const s=hs.series[k];
  const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;if(!W)return;cv.width=W*dpr;cv.height=H*dpr;
@@ -167,7 +168,7 @@ function drawChart(cv,hover){const i=cv.dataset.i,k=cv.dataset.k,hs=hist[i];if(!
  c.textAlign='center';c.textBaseline='top';[-60,-45,-30,-15,0].forEach(m=>c.fillText(m?m+' min':'jetzt',Math.min(Math.max(X(m*60),L+14),L+pw-14),T+ph+5));
  c.strokeStyle=css('--series');c.lineWidth=2;c.lineJoin='round';c.beginPath();let started=false;
  hs.t.forEach((t,j)=>{const v=s.v[j];if(v==null){started=false;return}const x=X(-t),y=Y(v);if(!started){c.moveTo(x,y);started=true}else c.lineTo(x,y)});c.stroke();
- if(pts.length<3){c.fillStyle=css('--series');for(const p of pts){c.beginPath();c.arc(X(p[0]),Y(p[1]),4,0,7);c.fill()}}
+ if(pts.length<10){c.fillStyle=css('--series');for(const p of pts){c.beginPath();c.arc(X(p[0]),Y(p[1]),4,0,7);c.fill()}}
  if(hover){c.strokeStyle=css('--mut');c.lineWidth=1;c.beginPath();c.moveTo(Math.round(X(hover[0]))+.5,T);c.lineTo(Math.round(X(hover[0]))+.5,T+ph);c.stroke();
   c.fillStyle=css('--series');c.strokeStyle=css('--card');c.lineWidth=2;c.beginPath();c.arc(X(hover[0]),Y(hover[1]),4.5,0,7);c.fill();c.stroke()}
  cv._pts=pts;cv._X=X;cv._unit=s.unit}

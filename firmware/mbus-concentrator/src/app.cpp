@@ -1,6 +1,7 @@
 #include "app.h"
 
 #include <ArduinoJson.h>
+#include <WiFi.h>
 
 #include <cmath>
 #include <deque>
@@ -204,7 +205,10 @@ static void worker(void *) {
       lock();
       uint32_t interval = g_cfg.intervalSec * 1000UL;
       unlock();
-      if (pollRequested || millis() - lastPollAt >= interval) doPoll();
+      // Hold back the first poll until WiFi is up (max. 15 s): bus traffic during WiFi
+      // association made the first connect attempt fail when powered from USB.
+      bool startup = millis() < 15000 && WiFi.status() != WL_CONNECTED;
+      if (!startup && (pollRequested || millis() - lastPollAt >= interval)) doPoll();
     }
     vTaskDelay(pdMS_TO_TICKS(50));
   }
@@ -345,7 +349,9 @@ String historyJson(size_t idx) {
       else v.add(nullptr);
     }
     if (k) out += ",";
-    serializeJson(d, out);
+    String part;  // serializeJson() replaces the content of a String, it does not append
+    serializeJson(d, part);
+    out += part;
   }
   out += "],\"t\":[";
   for (size_t j = 0; j < h.samples.size(); j++) {
