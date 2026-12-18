@@ -3,10 +3,16 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 
+#include <algorithm>
+#include <iterator>
+
+#include "mbus_proto.h"
+
 namespace config {
 
 static const char *NS = "mbuscfg";
 static const char *KEY = "cfg";
+static const uint32_t BAUD_RATES[] = {300, 600, 1200, 2400, 4800, 9600, 19200, 38400};
 
 String toJson(const AppConfig &cfg) {
   JsonDocument doc;
@@ -18,6 +24,7 @@ String toJson(const AppConfig &cfg) {
     JsonObject o = arr.add<JsonObject>();
     o["name"] = m.name;
     o["address"] = m.address;
+    if (m.secondary.length()) o["secondary"] = m.secondary;
     o["baud"] = m.baud;
     o["id"] = m.id;
     o["manufacturer"] = m.manufacturer;
@@ -45,9 +52,14 @@ bool fromJson(const String &json, AppConfig &cfg, String &err) {
     int addr = o["address"] | -1;
     if (addr < 0 || addr > 254) { err = "invalid address"; return false; }
     m.address = addr;
+    m.secondary = o["secondary"] | "";
+    m.secondary.toUpperCase();
+    if (m.secondary.length()) {
+      mbus::SecondaryAddress s;
+      if (!mbus::parseSecondary(m.secondary.c_str(), s)) { err = "invalid secondary address"; return false; }
+    }
     m.baud = o["baud"] | 2400;
-    if (m.baud != 300 && m.baud != 600 && m.baud != 1200 && m.baud != 2400 && m.baud != 4800 &&
-        m.baud != 9600 && m.baud != 19200 && m.baud != 38400) {
+    if (std::find(std::begin(BAUD_RATES), std::end(BAUD_RATES), m.baud) == std::end(BAUD_RATES)) {
       err = "invalid baud rate";
       return false;
     }

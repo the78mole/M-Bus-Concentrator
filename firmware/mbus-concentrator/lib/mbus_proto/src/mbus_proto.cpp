@@ -43,30 +43,28 @@ static uint32_t bcdToUint(const uint8_t *p, size_t n) {
   return v;
 }
 
+struct MediumName {
+  uint8_t code;
+  const char *name;
+};
+
+static const MediumName MEDIA[] = {
+    {0x00, "Other"},          {0x01, "Oil"},
+    {0x02, "Electricity"},    {0x03, "Gas"},
+    {0x04, "Heat (outlet)"},  {0x05, "Steam"},
+    {0x06, "Warm water"},     {0x07, "Water"},
+    {0x08, "Heat cost allocator"}, {0x09, "Compressed air"},
+    {0x0A, "Cooling (outlet)"}, {0x0B, "Cooling (inlet)"},
+    {0x0C, "Heat (inlet)"},   {0x0D, "Heat/Cooling"},
+    {0x0E, "Bus/System"},     {0x15, "Hot water"},
+    {0x16, "Cold water"},     {0x17, "Dual water"},
+    {0x18, "Pressure"},       {0x19, "A/D converter"},
+};
+
 const char *mediumName(uint8_t m) {
-  switch (m) {
-    case 0x00: return "Other";
-    case 0x01: return "Oil";
-    case 0x02: return "Electricity";
-    case 0x03: return "Gas";
-    case 0x04: return "Heat (outlet)";
-    case 0x05: return "Steam";
-    case 0x06: return "Warm water";
-    case 0x07: return "Water";
-    case 0x08: return "Heat cost allocator";
-    case 0x09: return "Compressed air";
-    case 0x0A: return "Cooling (outlet)";
-    case 0x0B: return "Cooling (inlet)";
-    case 0x0C: return "Heat (inlet)";
-    case 0x0D: return "Heat/Cooling";
-    case 0x0E: return "Bus/System";
-    case 0x15: return "Hot water";
-    case 0x16: return "Cold water";
-    case 0x17: return "Dual water";
-    case 0x18: return "Pressure";
-    case 0x19: return "A/D converter";
-    default: return "Unknown";
-  }
+  for (const auto &e : MEDIA)
+    if (e.code == m) return e.name;
+  return "Unknown";
 }
 
 // --- frames -------------------------------------------------------------------
@@ -77,6 +75,76 @@ void buildShortFrame(uint8_t c, uint8_t a, uint8_t out[5]) {
   out[2] = a;
   out[3] = (uint8_t)(c + a);
   out[4] = 0x16;
+}
+
+std::vector<uint8_t> buildLongFrame(uint8_t c, uint8_t a, uint8_t ci, const uint8_t *data, size_t n) {
+  std::vector<uint8_t> f;
+  uint8_t L = (uint8_t)(n + 3);
+  f.reserve(n + 9);
+  f.insert(f.end(), {0x68, L, L, 0x68, c, a, ci});
+  f.insert(f.end(), data, data + n);
+  uint8_t cs = (uint8_t)(c + a + ci);
+  for (size_t i = 0; i < n; i++) cs = (uint8_t)(cs + data[i]);
+  f.push_back(cs);
+  f.push_back(0x16);
+  return f;
+}
+
+std::vector<uint8_t> buildSelectFrame(const SecondaryAddress &s) {
+  const uint8_t d[8] = {(uint8_t)s.id, (uint8_t)(s.id >> 8), (uint8_t)(s.id >> 16), (uint8_t)(s.id >> 24),
+                        (uint8_t)s.manufacturer, (uint8_t)(s.manufacturer >> 8), s.version, s.medium};
+  return buildLongFrame(C_SND_UD, ADDR_SECONDARY, CI_SELECT, d, sizeof d);
+}
+
+std::vector<uint8_t> buildSetPrimaryFrame(uint8_t address, uint8_t newAddress) {
+  const uint8_t d[3] = {0x01, 0x7A, newAddress};
+  return buildLongFrame(C_SND_UD, address, CI_DATA_SEND, d, sizeof d);
+}
+
+SecondaryAddress secondaryOf(const Telegram &t) {
+  SecondaryAddress s;
+  s.id = t.idBcd;
+  s.manufacturer = t.manufacturerId;
+  s.version = t.version;
+  s.medium = t.medium;
+  return s;
+}
+
+std::string formatSecondary(const SecondaryAddress &s) {
+  static const char *H = "0123456789ABCDEF";
+  std::string o;
+  for (int sh = 28; sh >= 0; sh -= 4) o += H[(s.id >> sh) & 0xF];
+  const uint8_t rest[4] = {(uint8_t)s.manufacturer, (uint8_t)(s.manufacturer >> 8), s.version, s.medium};
+  for (uint8_t b : rest) { o += H[b >> 4]; o += H[b & 0xF]; }
+  return o;
+}
+
+bool parseSecondary(const std::string &str, SecondaryAddress &out) {
+  if (str.size() != 16) return false;
+  uint8_t n[16];
+  for (int i = 0; i < 16; i++) {
+    char ch = str[i];
+    if (ch >= '0' && ch <= '9') n[i] = ch - '0';
+    else if (ch >= 'A' && ch <= 'F') n[i] = ch - 'A' + 10;
+    else if (ch >= 'a' && ch <= 'f') n[i] = ch - 'a' + 10;
+    else return false;
+  }
+  SecondaryAddress s;
+  s.id = 0;
+  for (int i = 0; i < 8; i++) {
+    if (n[i] > 9 && n[i] != 0xF) return false;  // BCD digit or wildcard
+    s.id = (s.id << 4) | n[i];
+  }
+  s.manufacturer = (uint16_t)((n[8] << 4 | n[9]) | ((n[10] << 4 | n[11]) << 8));
+  s.version = (uint8_t)(n[12] << 4 | n[13]);
+  s.medium = (uint8_t)(n[14] << 4 | n[15]);
+  out = s;
+  return true;
+}
+
+void setIdDigit(SecondaryAddress &s, int pos, uint8_t value) {
+  int sh = 28 - 4 * pos;
+  s.id = (s.id & ~(0xFu << sh)) | ((uint32_t)(value & 0xF) << sh);
 }
 
 size_t longFrameLength(const uint8_t *h) {
@@ -107,84 +175,106 @@ struct VifInfo {
   Kind kind = NUMBER;
 };
 
-static const char *timeUnit(uint8_t nn) {
-  static const char *u[] = {"s", "min", "h", "d"};
-  return u[nn & 3];
-}
-
 static double p10(int e) { return std::pow(10.0, e); }
 
-static VifInfo primaryVif(uint8_t v) {
-  VifInfo i;
-  int n = v & 0x07;
-  int n2 = v & 0x03;
-  if ((v & 0x78) == 0x00) { i.name = "Energy"; i.unit = "kWh"; i.scale = p10(n - 6); }
-  else if ((v & 0x78) == 0x08) { i.name = "Energy"; i.unit = "MJ"; i.scale = p10(n - 6); }
-  else if ((v & 0x78) == 0x10) { i.name = "Volume"; i.unit = "m³"; i.scale = p10(n - 6); }
-  else if ((v & 0x78) == 0x18) { i.name = "Mass"; i.unit = "kg"; i.scale = p10(n - 3); }
-  else if ((v & 0x7C) == 0x20) { i.name = "On time"; i.unit = timeUnit(v); }
-  else if ((v & 0x7C) == 0x24) { i.name = "Operating time"; i.unit = timeUnit(v); }
-  else if ((v & 0x78) == 0x28) { i.name = "Power"; i.unit = "W"; i.scale = p10(n - 3); }
-  else if ((v & 0x78) == 0x30) { i.name = "Power"; i.unit = "kJ/h"; i.scale = p10(n - 3); }
-  else if ((v & 0x78) == 0x38) { i.name = "Volume flow"; i.unit = "m³/h"; i.scale = p10(n - 6); }
-  else if ((v & 0x78) == 0x40) { i.name = "Volume flow"; i.unit = "m³/min"; i.scale = p10(n - 7); }
-  else if ((v & 0x78) == 0x48) { i.name = "Volume flow"; i.unit = "m³/s"; i.scale = p10(n - 9); }
-  else if ((v & 0x78) == 0x50) { i.name = "Mass flow"; i.unit = "kg/h"; i.scale = p10(n - 3); }
-  else if ((v & 0x7C) == 0x58) { i.name = "Flow temperature"; i.unit = "°C"; i.scale = p10(n2 - 3); }
-  else if ((v & 0x7C) == 0x5C) { i.name = "Return temperature"; i.unit = "°C"; i.scale = p10(n2 - 3); }
-  else if ((v & 0x7C) == 0x60) { i.name = "Temperature difference"; i.unit = "K"; i.scale = p10(n2 - 3); }
-  else if ((v & 0x7C) == 0x64) { i.name = "External temperature"; i.unit = "°C"; i.scale = p10(n2 - 3); }
-  else if ((v & 0x7C) == 0x68) { i.name = "Pressure"; i.unit = "bar"; i.scale = p10(n2 - 3); }
-  else if (v == 0x6C) { i.name = "Date"; i.kind = DATE; }
-  else if (v == 0x6D) { i.name = "Date/time"; i.kind = DATETIME; }
-  else if (v == 0x6E) { i.name = "HCA units"; }
-  else if ((v & 0x7C) == 0x70) { i.name = "Averaging duration"; i.unit = timeUnit(v); }
-  else if ((v & 0x7C) == 0x74) { i.name = "Actuality duration"; i.unit = timeUnit(v); }
-  else if (v == 0x78) { i.name = "Fabrication number"; i.kind = IDENT; }
-  else if (v == 0x79) { i.name = "Enhanced identification"; i.kind = IDENT; }
-  else if (v == 0x7A) { i.name = "Bus address"; }
-  else { i.name = "VIF 0x" + hexByte(v); }
-  return i;
-}
+// One row per VIF range: (vif & mask) == code. The bits outside the mask are the
+// exponent n: scale = 10^(n + exp). Time units take the two low bits instead
+// (s, min, h, d) and have no scale.
+struct VifEntry {
+  uint8_t mask;
+  uint8_t code;
+  const char *name;
+  const char *unit;  // TIME_UNIT (nullptr): s/min/h/d from the low two bits
+  int8_t exp;
+  Kind kind;
+};
+static const char *const TIME_UNIT = nullptr;  // not "": literals may be pooled
+static const char *const TIME_UNITS[] = {"s", "min", "h", "d"};
 
-static VifInfo extVifFD(uint8_t v) {
+// EN 13757-3 table 10: primary VIFs
+static const VifEntry VIF_PRIMARY[] = {
+    {0x78, 0x00, "Energy", "kWh", -6, NUMBER},
+    {0x78, 0x08, "Energy", "MJ", -6, NUMBER},
+    {0x78, 0x10, "Volume", "m³", -6, NUMBER},
+    {0x78, 0x18, "Mass", "kg", -3, NUMBER},
+    {0x7C, 0x20, "On time", TIME_UNIT, 0, NUMBER},
+    {0x7C, 0x24, "Operating time", TIME_UNIT, 0, NUMBER},
+    {0x78, 0x28, "Power", "W", -3, NUMBER},
+    {0x78, 0x30, "Power", "kJ/h", -3, NUMBER},
+    {0x78, 0x38, "Volume flow", "m³/h", -6, NUMBER},
+    {0x78, 0x40, "Volume flow", "m³/min", -7, NUMBER},
+    {0x78, 0x48, "Volume flow", "m³/s", -9, NUMBER},
+    {0x78, 0x50, "Mass flow", "kg/h", -3, NUMBER},
+    {0x7C, 0x58, "Flow temperature", "°C", -3, NUMBER},
+    {0x7C, 0x5C, "Return temperature", "°C", -3, NUMBER},
+    {0x7C, 0x60, "Temperature difference", "K", -3, NUMBER},
+    {0x7C, 0x64, "External temperature", "°C", -3, NUMBER},
+    {0x7C, 0x68, "Pressure", "bar", -3, NUMBER},
+    {0x7F, 0x6C, "Date", "", 0, DATE},
+    {0x7F, 0x6D, "Date/time", "", 0, DATETIME},
+    {0x7F, 0x6E, "HCA units", "", 0, NUMBER},
+    {0x7C, 0x70, "Averaging duration", TIME_UNIT, 0, NUMBER},
+    {0x7C, 0x74, "Actuality duration", TIME_UNIT, 0, NUMBER},
+    {0x7F, 0x78, "Fabrication number", "", 0, IDENT},
+    {0x7F, 0x79, "Enhanced identification", "", 0, IDENT},
+    {0x7F, 0x7A, "Bus address", "", 0, NUMBER},
+};
+
+// Table 14: extension FD (selection)
+static const VifEntry VIF_FD[] = {
+    {0x7F, 0x08, "Access number", "", 0, NUMBER},
+    {0x7F, 0x09, "Medium", "", 0, NUMBER},
+    {0x7F, 0x0A, "Manufacturer", "", 0, NUMBER},
+    {0x7F, 0x0B, "Parameter set", "", 0, NUMBER},
+    {0x7F, 0x0C, "Model/version", "", 0, NUMBER},
+    {0x7F, 0x0D, "Hardware version", "", 0, NUMBER},
+    {0x7F, 0x0E, "Firmware version", "", 0, NUMBER},
+    {0x7F, 0x0F, "Software version", "", 0, NUMBER},
+    {0x7F, 0x10, "Customer location", "", 0, IDENT},
+    {0x7F, 0x11, "Customer", "", 0, IDENT},
+    {0x7F, 0x16, "Password", "", 0, NUMBER},
+    {0x7F, 0x17, "Error flags", "", 0, NUMBER},
+    {0x7F, 0x1A, "Digital output", "", 0, NUMBER},
+    {0x7F, 0x1B, "Digital input", "", 0, NUMBER},
+    {0x7F, 0x1C, "Baud rate", "", 0, NUMBER},
+    {0x7F, 0x3A, "Dimensionless", "", 0, NUMBER},
+};
+
+// Table 12: extension FB (e.g. Landis+Gyr MWh)
+static const VifEntry VIF_FB[] = {
+    {0x7E, 0x00, "Energy", "MWh", -1, NUMBER},
+    {0x7E, 0x08, "Energy", "GJ", -1, NUMBER},
+    {0x7E, 0x10, "Volume", "m³", 2, NUMBER},
+    {0x7E, 0x18, "Mass", "t", 2, NUMBER},
+    {0x7E, 0x28, "Power", "MW", -1, NUMBER},
+    {0x7E, 0x30, "Power", "GJ/h", -1, NUMBER},
+    {0x7C, 0x58, "Flow temperature", "°F", -3, NUMBER},
+    {0x7C, 0x5C, "Return temperature", "°F", -3, NUMBER},
+};
+
+template <size_t N>
+static VifInfo lookupVif(const VifEntry (&table)[N], uint8_t v, const char *unknownPrefix) {
   VifInfo i;
-  switch (v & 0x7F) {
-    case 0x08: i.name = "Access number"; break;
-    case 0x09: i.name = "Medium"; break;
-    case 0x0A: i.name = "Manufacturer"; break;
-    case 0x0B: i.name = "Parameter set"; break;
-    case 0x0C: i.name = "Model/version"; break;
-    case 0x0D: i.name = "Hardware version"; break;
-    case 0x0E: i.name = "Firmware version"; break;
-    case 0x0F: i.name = "Software version"; break;
-    case 0x10: i.name = "Customer location"; i.kind = IDENT; break;
-    case 0x11: i.name = "Customer"; i.kind = IDENT; break;
-    case 0x16: i.name = "Password"; break;
-    case 0x17: i.name = "Error flags"; break;
-    case 0x1A: i.name = "Digital output"; break;
-    case 0x1B: i.name = "Digital input"; break;
-    case 0x1C: i.name = "Baud rate"; break;
-    case 0x3A: i.name = "Dimensionless"; break;
-    default: i.name = "VIF FD 0x" + hexByte(v & 0x7F);
+  uint8_t c = v & 0x7F;
+  for (const auto &e : table) {
+    if ((c & e.mask) != e.code) continue;
+    i.name = e.name;
+    i.kind = e.kind;
+    if (e.unit == TIME_UNIT) {
+      i.unit = TIME_UNITS[c & 3];
+    } else {
+      i.unit = e.unit;
+      i.scale = p10((c & ~e.mask & 0x7F) + e.exp);
+    }
+    return i;
   }
+  i.name = std::string(unknownPrefix) + hexByte(c);
   return i;
 }
 
-static VifInfo extVifFB(uint8_t v) {
-  VifInfo i;
-  int c = v & 0x7F;
-  if ((c & 0x7E) == 0x00) { i.name = "Energy"; i.unit = "MWh"; i.scale = p10((c & 1) - 1); }
-  else if ((c & 0x7E) == 0x08) { i.name = "Energy"; i.unit = "GJ"; i.scale = p10((c & 1) - 1); }
-  else if ((c & 0x7E) == 0x10) { i.name = "Volume"; i.unit = "m³"; i.scale = p10((c & 1) + 2); }
-  else if ((c & 0x7E) == 0x18) { i.name = "Mass"; i.unit = "t"; i.scale = p10((c & 1) + 2); }
-  else if ((c & 0x7E) == 0x28) { i.name = "Power"; i.unit = "MW"; i.scale = p10((c & 1) - 1); }
-  else if ((c & 0x7E) == 0x30) { i.name = "Power"; i.unit = "GJ/h"; i.scale = p10((c & 1) - 1); }
-  else if ((c & 0x7C) == 0x58) { i.name = "Flow temperature"; i.unit = "°F"; i.scale = p10((c & 3) - 3); }
-  else if ((c & 0x7C) == 0x5C) { i.name = "Return temperature"; i.unit = "°F"; i.scale = p10((c & 3) - 3); }
-  else { i.name = "VIF FB 0x" + hexByte((uint8_t)c); }
-  return i;
-}
+static VifInfo primaryVif(uint8_t v) { return lookupVif(VIF_PRIMARY, v, "VIF 0x"); }
+static VifInfo extVifFD(uint8_t v) { return lookupVif(VIF_FD, v, "VIF FD 0x"); }
+static VifInfo extVifFB(uint8_t v) { return lookupVif(VIF_FB, v, "VIF FB 0x"); }
 
 static std::string decodeDate(const uint8_t *p) {
   int day = p[0] & 0x1F, month = p[1] & 0x0F;
@@ -349,7 +439,9 @@ bool decodeLongFrame(const uint8_t *buf, size_t len, Telegram &t, bool &more, st
     if (first) {
       t.address = buf[5];
       t.id = bcdToUint(data, 4);
-      t.manufacturer = manufacturerCode((uint16_t)(data[4] | (data[5] << 8)));
+      t.idBcd = (uint32_t)data[0] | ((uint32_t)data[1] << 8) | ((uint32_t)data[2] << 16) | ((uint32_t)data[3] << 24);
+      t.manufacturerId = (uint16_t)(data[4] | (data[5] << 8));
+      t.manufacturer = manufacturerCode(t.manufacturerId);
       t.version = data[6];
       t.medium = data[7];
       t.access = data[8];

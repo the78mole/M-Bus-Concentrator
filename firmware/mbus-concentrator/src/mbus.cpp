@@ -63,6 +63,23 @@ static int readLongFrame(uint8_t *buf, size_t max, String &err) {
   return (int)total;
 }
 
+static void sendLong(const std::vector<uint8_t> &f) {
+  while (port.available()) port.read();
+  port.write(f.data(), f.size());
+  port.flush();
+}
+
+// Waits until the bus has been quiet for quietMs; returns the number of bytes dropped.
+static int drain(uint32_t quietMs) {
+  int n = 0;
+  uint32_t t = millis();
+  while (millis() - t < quietMs) {
+    if (port.read() >= 0) { n++; t = millis(); }
+    vTaskDelay(1);
+  }
+  return n;
+}
+
 bool sndNke(uint8_t address, uint32_t baud) {
   setBaud(baud);
   sendShort(C_SND_NKE, address);
@@ -76,18 +93,14 @@ bool sndNke(uint8_t address, uint32_t baud) {
   return b == ACK;
 }
 
-bool readMeter(uint8_t address, uint32_t baud, Telegram &out, String &err) {
+// REQ_UD2 loop incl. follow-up telegrams (FCB toggling), after SND_NKE or selection.
+static bool readFrames(uint8_t address, Telegram &out, String &err, int attempts) {
   static uint8_t buf[300];
-  out = Telegram();
-  out.address = address;
-  setBaud(baud);
-  sndNke(address, baud);  // resets FCB; some meters do not ACK, so ignore the result
-
   uint8_t c = C_REQ_UD2 | FCB;  // first REQ_UD2 after SND_NKE uses FCB=1
   for (int frame = 0; frame < 8; frame++) {
     bool ok = false;
     bool more = false;
-    for (int attempt = 0; attempt < 2 && !ok; attempt++) {
+    for (int attempt = 0; attempt < attempts && !ok; attempt++) {
       sendShort(c, address);
       int len = readLongFrame(buf, sizeof(buf), err);
       if (len < 0) continue;
@@ -103,7 +116,107 @@ bool readMeter(uint8_t address, uint32_t baud, Telegram &out, String &err) {
     if (!more) break;
     c ^= FCB;  // toggle FCB for the next telegram
   }
+  err = "";
+  return true;
+}
+
+bool readMeter(uint8_t address, uint32_t baud, Telegram &out, String &err) {
+  out = Telegram();
   out.address = address;
+  setBaud(baud);
+  sndNke(address, baud);  // resets FCB; some meters do not ACK, so ignore the result
+  return readFrames(address, out, err, 2);
+}
+
+Probe select(const SecondaryAddress &s, uint32_t baud) {
+  setBaud(baud);
+  sendLong(buildSelectFrame(s));
+  int b = readByte(firstByteTimeout());
+  if (b < 0) return Probe::None;
+  // Several meters answering at once garble the E5 or add extra bytes.
+  int extra = drain(interByteTimeout());
+  return (b == ACK && extra == 0) ? Probe::Single : Probe::Collision;
+}
+
+static void deselect(uint32_t baud) { sndNke(ADDR_SECONDARY, baud); }
+
+bool readMeterSecondary(const SecondaryAddress &s, uint32_t baud, Telegram &out, String &err) {
+  out = Telegram();
+  bool ok = false;
+  for (int attempt = 0; attempt < 2 && !ok; attempt++) {
+    deselect(baud);
+    Probe p = select(s, baud);
+    if (p == Probe::None) { err = "no answer to selection"; continue; }
+    if (p == Probe::Collision) { err = "several meters answer to this secondary address"; continue; }
+    out = Telegram();
+    ok = readFrames(ADDR_SECONDARY, out, err, 1);
+  }
+  deselect(baud);
+  return ok;
+}
+
+// A meter answered the probe: read it at 253. A valid telegram from a clean E5
+// means exactly one meter matches; otherwise several do.
+static Probe probe(const SecondaryAddress &mask, uint32_t baud, Telegram &t) {
+  deselect(baud);
+  Probe p = select(mask, baud);
+  if (p == Probe::None) return p;
+  String err;
+  t = Telegram();
+  bool ok = readFrames(ADDR_SECONDARY, t, err, 1);
+  deselect(baud);
+  if (ok && p == Probe::Single && t.idBcd) return Probe::Single;
+  drain(50);
+  return Probe::Collision;
+}
+
+static void scanDigit(SecondaryAddress mask, int pos, uint32_t baud, const SecondaryScanCallbacks &cb) {
+  for (uint8_t d = 0; d <= 9; d++) {
+    if (cb.abort && *cb.abort) return;
+    setIdDigit(mask, pos, d);
+    if (cb.onProgress) cb.onProgress(mask, cb.ctx);
+    Telegram t;
+    Probe p = probe(mask, baud, t);
+    if (p == Probe::Single) {
+      if (cb.onFound) cb.onFound(t, cb.ctx);
+    } else if (p == Probe::Collision) {
+      if (pos < 7) scanDigit(mask, pos + 1, baud, cb);
+      else Serial.printf("scan2: unresolved collision at %s\n", formatSecondary(mask).c_str());
+    }
+  }
+}
+
+void scanSecondary(uint32_t baud, const SecondaryScanCallbacks &cb) {
+  SecondaryAddress all;
+  if (cb.onProgress) cb.onProgress(all, cb.ctx);
+  Telegram t;
+  Probe p = probe(all, baud, t);
+  if (p == Probe::None) return;
+  if (p == Probe::Single) {
+    if (cb.onFound) cb.onFound(t, cb.ctx);
+    return;
+  }
+  scanDigit(all, 0, baud, cb);
+}
+
+bool setPrimaryAddress(const SecondaryAddress &s, uint8_t newAddress, uint32_t baud, String &err) {
+  if (newAddress > MAX_PRIMARY_ADDRESS) { err = "address out of range"; return false; }
+  deselect(baud);
+  Probe p = select(s, baud);
+  if (p != Probe::Single) {
+    err = p == Probe::None ? "meter does not answer to its secondary address" : "several meters answer";
+    deselect(baud);
+    return false;
+  }
+  sendLong(buildSetPrimaryFrame(ADDR_SECONDARY, newAddress));
+  int b = readByte(firstByteTimeout());
+  drain(interByteTimeout());
+  deselect(baud);
+  if (b != ACK) { err = b < 0 ? "no acknowledge to the new address" : "unexpected answer"; return false; }
+  delay(200);  // some meters store the address in EEPROM first
+  Telegram t;
+  if (!readMeter(newAddress, baud, t, err)) { err = "meter acknowledged but does not answer at the new address: " + err; return false; }
+  if (t.idBcd != s.id) { err = "another meter answers at the new address"; return false; }
   err = "";
   return true;
 }

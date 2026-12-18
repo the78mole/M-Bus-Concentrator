@@ -28,7 +28,7 @@ button.sec{background:transparent;color:var(--acc)}button:disabled{opacity:.5;cu
 input,select{font:inherit;padding:.3rem .45rem;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg)}
 input[type=number]{width:6em}.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-bottom:.6rem}
 .ok{color:var(--ok)}.err{color:var(--err)}.mut{color:var(--mut)}
-.bar{height:8px;background:var(--bd);border-radius:4px;overflow:hidden;flex:1;min-width:120px}.bar div{height:100%;background:var(--acc);width:0}
+input.pa{width:4.5rem}.bar{height:8px;background:var(--bd);border-radius:4px;overflow:hidden;flex:1;min-width:120px}.bar div{height:100%;background:var(--acc);width:0}
 details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:.8rem;word-break:break-all}
 .panel{border:1px solid var(--bd);border-radius:8px;margin-bottom:.6rem;background:var(--card)}
 .ph{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;padding:.55rem .8rem;cursor:pointer;user-select:none}
@@ -78,15 +78,17 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <div class="row"><button id="bPoll">Jetzt abfragen</button><span id="pollMsg" class="mut"></span></div>
 <div id="meters" class="mut">Noch keine Zähler ausgewählt. Bus scannen und Zähler hinzufügen.</div></section>
 <section><h2>Bus-Scan</h2>
-<div class="row">Adressen <input type="number" id="from" min="0" max="250" value="0"> bis
-<input type="number" id="to" min="0" max="250" value="250">
+<div class="row"><label><input type="radio" name="smode" value="primary" checked> Primäradressen</label>
+<label><input type="radio" name="smode" value="secondary"> Sekundäradressen</label></div>
+<div class="row"><span id="range">Adressen <input type="number" id="from" min="0" max="250" value="0"> bis
+<input type="number" id="to" min="0" max="250" value="250"></span>
 Baudrate <label><input type="checkbox" class="bd" value="300"> 300</label>
 <label><input type="checkbox" class="bd" value="2400" checked> 2400</label>
 <label><input type="checkbox" class="bd" value="9600"> 9600</label>
 <button id="bScan">Scan starten</button><button id="bStop" class="sec" disabled>Stopp</button></div>
 <div class="row"><div class="bar"><div id="prog"></div></div><span id="scanMsg" class="mut"></span></div>
-<table><thead><tr><th>Adresse</th><th>Baud</th><th>Hersteller</th><th>ID</th><th>Medium</th><th></th></tr></thead><tbody id="found"></tbody></table>
-<p class="mut" style="font-size:.85rem">Ein einzelner Zähler antwortet immer auf Adresse 254 (Broadcast). Bei mehreren Zählern am Bus braucht jeder eine eigene Primäradresse.</p></section></div>
+<table><thead id="foundHead"></thead><tbody id="found"></tbody></table>
+<p class="mut" style="font-size:.85rem" id="scanHint"></p></section></div>
 
 <div class="tab" id="t-settings"><section><h2>Abfrage</h2>
 <div class="row">Abfrageintervall <input type="number" id="interval" min="10" step="10"> Sekunden</div>
@@ -147,8 +149,9 @@ function cur(m,name){return (m.records||[]).find(r=>r.name==name&&!r.storage&&!r
 function renderMeters(){const el=$('meters');
  if(!readingsList.length){el.className='mut';el.innerHTML='Noch keine Zähler ausgewählt. Bus scannen und Zähler hinzufügen.';return}
  el.className='';el.innerHTML=readingsList.map(m=>{const isOpen=open.has(m.index);
-  let st='<span class="dot"></span>',sub='Adr. '+m.address+' · '+m.baud+' Bd',chips='';
-  if(m.ok===true){st='<span class="dot ok" title="ok"></span>';sub=esc(m.manufacturer)+' · '+id8(m.id)+' · '+esc(MED[m.medium]||m.mediumName)+' · Adr. '+m.address;
+  const adr=m.secondary?'Sek. '+m.secondary:'Adr. '+m.address;
+  let st='<span class="dot"></span>',sub=adr+' · '+m.baud+' Bd',chips='';
+  if(m.ok===true){st='<span class="dot ok" title="ok"></span>';sub=esc(m.manufacturer)+' · '+id8(m.id)+' · '+esc(MED[m.medium]||m.mediumName)+' · '+adr;
    chips=KEY.map(k=>cur(m,k)).filter(Boolean).slice(0,4).map(r=>'<div class="chip"><span>'+esc(nm(r.name))+'</span>'+fmt(r.value)+' '+esc(r.unit||'')+'</div>').join('')}
   else if(m.ok===false){st='<span class="dot err" title="Fehler"></span>';chips='<div class="chip err">'+esc(m.error)+'</div>'}
   if(m.polling)chips='<div class="chip mut">Abfrage läuft …</div>'+chips;
@@ -204,7 +207,7 @@ $('bPoll').onclick=async()=>{await post('poll');$('pollMsg').textContent='Abfrag
 // ---- settings
 function renderCfg(){if(document.activeElement!==$('interval'))$('interval').value=cfg.interval;if(document.activeElement!==$('ntp'))$('ntp').value=cfg.ntp??'pool.ntp.org';$('ntpGw').checked=cfg.ntpGateway!==false;
 $('cfgMeters').innerHTML=cfg.meters.map((m,i)=>'<tr><td><input data-i="'+i+'" data-k="name" value="'+esc(m.name)+'"></td>'+
- '<td><input type="number" min="0" max="254" data-i="'+i+'" data-k="address" value="'+m.address+'"></td>'+
+ '<td>'+(m.secondary?'<span class="mut" title="per Sekundäradresse">S '+esc(m.secondary)+'</span>':'<input type="number" min="0" max="254" data-i="'+i+'" data-k="address" value="'+m.address+'">')+'</td>'+
  '<td><select data-i="'+i+'" data-k="baud">'+[300,2400,9600].map(b=>'<option'+(b==m.baud?' selected':'')+'>'+b+'</option>').join('')+'</select></td>'+
  '<td class="mut">'+(m.manufacturer?esc(m.manufacturer)+' '+id8(m.id):'–')+'</td>'+
  '<td><button class="sec" data-del="'+i+'">Entfernen</button></td></tr>').join('')||'<tr><td colspan="5" class="mut">Keine Zähler konfiguriert.</td></tr>'}
@@ -221,21 +224,47 @@ $('bSave').onclick=async()=>{try{cfg=await post('config',cfg);renderCfg();markDi
 $('bReboot').onclick=async()=>{if(!confirm('Gerät neu starten?'))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
 
 // ---- scan
-let scanTimer=null,lastFound=[];
-function renderScan(s){$('prog').style.width=s.progress+'%';
- $('scanMsg').textContent=s.running?'Adresse '+s.current+' @ '+s.baud+' Bd ('+s.progress+' %)':(s.found.length?s.found.length+' Zähler gefunden':'');
- $('bScan').disabled=s.running;$('bStop').disabled=!s.running;lastFound=s.found;
- $('found').innerHTML=s.found.map((f,i)=>'<tr><td>'+f.address+'</td><td>'+f.baud+'</td><td>'+esc(f.manufacturer||'?')+'</td><td>'+(f.detailed?id8(f.id):'–')+'</td><td>'+(f.detailed?esc(MED[f.medium]||f.mediumName):'–')+'</td>'+
+let scanTimer=null,lastFound=[],lastScan={};
+const smode=()=>document.querySelector('input[name=smode]:checked').value;
+const HINT={primary:'Ein einzelner Zähler antwortet immer auf Adresse 254 (Broadcast). Bei mehreren Zählern am Bus braucht jeder eine eigene Primäradresse oder wird per Sekundäradresse abgefragt.',
+ secondary:'Die Sekundärsuche grenzt die Ident-Nummern Ziffer für Ziffer ein (Wildcards). Mit „Setzen“ bekommt ein Zähler eine neue Primäradresse; das Gerät prüft sie danach mit einer Abfrage. Es wird die erste markierte Baudrate verwendet.'};
+function scanHead(m){$('foundHead').innerHTML=m=='secondary'?'<tr><th>Sekundäradresse</th><th>Hersteller</th><th>Medium</th><th>Primäradresse</th><th>Neue Adresse</th><th></th></tr>'
+ :'<tr><th>Adresse</th><th>Baud</th><th>Hersteller</th><th>ID</th><th>Medium</th><th></th></tr>';$('scanHint').textContent=HINT[m];$('range').style.display=m=='secondary'?'none':''}
+document.querySelectorAll('input[name=smode]').forEach(r=>r.onchange=()=>{scanHead(smode());$('found').innerHTML='';lastFound=[]});
+function renderScan(s){lastScan=s;const sec=s.mode=='secondary';if(s.running||s.found.length){document.querySelector('input[name=smode][value='+(sec?'secondary':'primary')+']').checked=true;scanHead(s.mode)}
+ $('prog').style.width=(sec?(s.running?Math.min(95,s.probes||0):(s.found.length?100:0)):s.progress)+'%';
+ $('scanMsg').textContent=s.running?(sec?'Suche '+(s.mask||'')+' ('+(s.probes||0)+' Abfragen)':'Adresse '+s.current+' @ '+s.baud+' Bd ('+s.progress+' %)'):(s.found.length?s.found.length+' Zähler gefunden':'');
+ $('bScan').disabled=s.running;$('bStop').disabled=!s.running;
+ const keep={};document.querySelectorAll('#found input.pa').forEach(e=>keep[e.dataset.sec]=e.value);
+ lastFound=s.found;
+ $('found').innerHTML=s.found.map((f,i)=>sec?
+  '<tr><td><code>'+esc(f.secondary)+'</code></td><td>'+esc(f.manufacturer||'?')+'</td><td>'+esc(MED[f.medium]||f.mediumName)+'</td><td>'+f.address+'</td>'+
+  '<td><input type="number" class="pa" min="0" max="250" step="1" data-sec="'+esc(f.secondary)+'" value="'+(keep[f.secondary]??f.address)+'"> <button class="sec" data-set="'+i+'"'+(s.running?' disabled':'')+'>Setzen</button> <span class="mut" id="sa'+i+'"></span></td>'+
+  '<td><button class="sec" data-add="'+i+'">Übernehmen</button></td></tr>'
+  :'<tr><td>'+f.address+'</td><td>'+f.baud+'</td><td>'+esc(f.manufacturer||'?')+'</td><td>'+(f.detailed?id8(f.id):'–')+'</td><td>'+(f.detailed?esc(MED[f.medium]||f.mediumName):'–')+'</td>'+
   '<td><button class="sec" data-add="'+i+'">Übernehmen</button></td></tr>').join('')||(s.running?'':'<tr><td colspan="6" class="mut">Keine Ergebnisse.</td></tr>');
  if(s.running&&!scanTimer)scanTimer=setInterval(pollScan,1000);if(!s.running&&scanTimer){clearInterval(scanTimer);scanTimer=null}}
 async function pollScan(){try{renderScan(await api('scan'))}catch(e){}}
 $('bScan').onclick=async()=>{const bauds=[...document.querySelectorAll('.bd:checked')].map(c=>Number(c.value));
- try{renderScan(await post('scan',{from:Number($('from').value),to:Number($('to').value),bauds}))}catch(e){$('scanMsg').textContent='Fehler: '+e.message}};
+ const body=smode()=='secondary'?{mode:'secondary',baud:bauds[0]||2400}:{from:Number($('from').value),to:Number($('to').value),bauds};
+ try{renderScan(await post('scan',body))}catch(e){$('scanMsg').textContent='Fehler: '+e.message}};
 $('bStop').onclick=async()=>renderScan(await post('scan/stop'));
-$('found').addEventListener('click',async e=>{const i=e.target.dataset.add;if(i===undefined)return;const f=lastFound[i];
- if(cfg.meters.some(m=>m.address==f.address&&m.baud==f.baud)){$('scanMsg').textContent='Adresse '+f.address+' ist schon konfiguriert.';return}
- cfg.meters.push({name:(f.manufacturer||'Zähler')+' '+(f.detailed?id8(f.id):f.address),address:f.address,baud:f.baud,id:f.id,manufacturer:f.manufacturer,medium:f.medium});
+async function setAddress(i){const f=lastFound[i],inp=document.querySelector('#found input.pa[data-sec="'+f.secondary+'"]'),msg=$('sa'+i),a=Number(inp.value);
+ if(!Number.isInteger(a)||a<0||a>250){msg.textContent='0 bis 250';return}
+ const other=lastFound.find(o=>o.secondary!=f.secondary&&o.address==a);if(other){msg.textContent='schon vergeben an '+other.secondary;return}
+ msg.textContent='wird gesetzt …';document.querySelectorAll('#found button').forEach(b=>b.disabled=true);
+ try{let r=await post('setaddress',{secondary:f.secondary,address:a,baud:f.baud});
+  while(r.running){await new Promise(z=>setTimeout(z,700));r=await api('setaddress')}
+  await pollScan();loadCfg();const m=$('sa'+i);if(m)m.textContent=r.ok?'✓ Adresse '+a+' gesetzt':'Fehler: '+r.error}
+ catch(e){msg.textContent='Fehler: '+e.message;pollScan()}}
+$('found').addEventListener('click',async e=>{if(e.target.dataset.set!==undefined)return setAddress(e.target.dataset.set);
+ const i=e.target.dataset.add;if(i===undefined)return;const f=lastFound[i];
+ if(f.secondary){if(cfg.meters.some(m=>m.secondary==f.secondary)){$('scanMsg').textContent=f.secondary+' ist schon konfiguriert.';return}}
+ else if(cfg.meters.some(m=>!m.secondary&&m.address==f.address&&m.baud==f.baud)){$('scanMsg').textContent='Adresse '+f.address+' ist schon konfiguriert.';return}
+ const m={name:(f.manufacturer||'Zähler')+' '+(f.detailed?id8(f.id):f.address),address:f.address,baud:f.baud,id:f.id,manufacturer:f.manufacturer,medium:f.medium};
+ if(f.secondary)m.secondary=f.secondary;cfg.meters.push(m);
  try{cfg=await post('config',cfg);renderCfg();$('scanMsg').textContent='Zähler übernommen und gespeichert.';setTimeout(loadReadings,1500)}catch(err){$('scanMsg').textContent='Fehler: '+err.message}});
+scanHead('primary');
 
 showTab(location.hash.slice(1)||'overview');
 loadStatus().then(loadInfo);loadCfg();pollScan();

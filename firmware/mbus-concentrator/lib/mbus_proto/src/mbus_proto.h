@@ -15,6 +15,26 @@ constexpr uint8_t C_REQ_UD2 = 0x5B;  // FCV=1, FCB=0
 constexpr uint8_t FCB = 0x20;
 constexpr uint8_t ACK = 0xE5;
 constexpr uint8_t ADDR_BROADCAST_REPLY = 0xFE;  // 254
+constexpr uint8_t ADDR_SECONDARY = 0xFD;        // 253: the meter selected by secondary address
+constexpr uint8_t C_SND_UD = 0x53;              // FCV=1, FCB=0
+constexpr uint8_t CI_DATA_SEND = 0x51;
+constexpr uint8_t CI_SELECT = 0x52;
+constexpr uint8_t MAX_PRIMARY_ADDRESS = 250;
+
+// Secondary address (EN 13757-3): ID (8 BCD digits), manufacturer, version, medium.
+// Digits and bytes may be wildcards: an ID nibble 0xF, 0xFFFF / 0xFF for the rest.
+// String form as used by libmbus: 16 hex chars "IIIIIIII MMMM VV MM" without spaces,
+// ID as printed digits, manufacturer bytes in wire order, e.g. "71748504A7320704".
+struct SecondaryAddress {
+  uint32_t id = 0xFFFFFFFF;  // BCD nibbles, most significant digit first (as printed)
+  uint16_t manufacturer = 0xFFFF;
+  uint8_t version = 0xFF;
+  uint8_t medium = 0xFF;
+};
+std::string formatSecondary(const SecondaryAddress &s);
+bool parseSecondary(const std::string &str, SecondaryAddress &out);
+// Sets digit pos (0 = first printed digit) of the ID to value (0..9, 0xF = wildcard).
+void setIdDigit(SecondaryAddress &s, int pos, uint8_t value);
 
 struct Record {
   std::string name;      // e.g. "Energy", "Flow temperature"
@@ -29,8 +49,10 @@ struct Record {
 };
 
 struct Telegram {
-  uint8_t address = 0;
+  uint8_t address = 0;        // A field of the first response (the meter's primary address)
   uint32_t id = 0;            // identification number (decoded BCD)
+  uint32_t idBcd = 0;         // identification number as raw BCD nibbles
+  uint16_t manufacturerId = 0;
   std::string manufacturer;   // three-letter code, e.g. "LUG", "ZRI"
   uint8_t version = 0;
   uint8_t medium = 0;
@@ -43,6 +65,15 @@ struct Telegram {
 
 // Builds a short frame (10 C A CS 16) into out[5].
 void buildShortFrame(uint8_t c, uint8_t a, uint8_t out[5]);
+
+// Builds a long frame 68 L L 68 C A CI data CS 16.
+std::vector<uint8_t> buildLongFrame(uint8_t c, uint8_t a, uint8_t ci, const uint8_t *data, size_t n);
+// SND_UD to 253 with CI 0x52: selects the meter(s) matching the (wildcard) address.
+std::vector<uint8_t> buildSelectFrame(const SecondaryAddress &s);
+// SND_UD with CI 0x51, DIF 01 VIF 7A: writes a new primary address.
+std::vector<uint8_t> buildSetPrimaryFrame(uint8_t address, uint8_t newAddress);
+// Secondary address of a decoded telegram (needs CI 0x72/0x76).
+SecondaryAddress secondaryOf(const Telegram &t);
 
 // Number of bytes a long frame starting with 68 L L 68 occupies, or 0 if the
 // four header bytes are not a valid long frame header.

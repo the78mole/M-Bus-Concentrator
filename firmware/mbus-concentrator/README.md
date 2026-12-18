@@ -142,10 +142,25 @@ The history is lost on reboot.
 | GET | `/api/history?meter=<i>` | last hour of current values: `{"series":[{"name","unit","v":[…]}],"t":[seconds ago…]}` |
 | POST | `/api/poll` | poll all meters now |
 | POST | `/api/ntp/sync` | sync the clock now |
-| GET/POST | `/api/scan` | scan state / start scan `{"from":0,"to":250,"bauds":[2400]}` |
+| GET/POST | `/api/scan` | scan state / start scan `{"from":0,"to":250,"bauds":[2400]}` or secondary scan `{"mode":"secondary","baud":2400}` |
+| GET/POST | `/api/setaddress` | write a new primary address `{"secondary":"71748504A7320704","address":5,"baud":2400}`, then poll GET for the result |
 | POST | `/api/scan/stop` | abort scan |
 | GET/POST | `/api/config` | `{"interval":900,"ntpGateway":true,"ntp":"pool.ntp.org","meters":[{"name","address","baud"}]}` |
 | POST | `/api/reboot` | restart |
+
+### Secondary addressing
+
+Meters can be configured by primary address or by secondary address (16 hex
+characters as in libmbus: ID, manufacturer, version, medium, e.g.
+`71748504A7320704`). A secondary meter is read by selecting it (SND_UD, CI 0x52,
+to address 253) and sending REQ_UD2 to 253; afterwards it is deselected.
+
+The secondary scan narrows the ID down digit by digit with wildcards: a clean E5
+plus a valid telegram means one meter, anything garbled means several meters, so
+the next digit is searched. In the result list each meter shows its current
+primary address; **Setzen** writes a new one (EN 13757-3: SND_UD, CI 0x51,
+DIF 01, VIF 7A) and verifies it by reading the meter at the new address.
+Addresses already used by another found meter are refused.
 
 Primary address 254 is the broadcast address: it works when exactly one meter
 is connected. With several meters, each needs its own primary address.

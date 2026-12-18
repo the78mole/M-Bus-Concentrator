@@ -7,7 +7,8 @@
 #include "mbus.h"
 
 struct ScanResult {
-  uint8_t address;
+  uint8_t address;           // primary address the meter answered with
+  String secondary;          // secondary scan only
   uint32_t baud;
   bool detailed;  // REQ_UD2 answered
   uint32_t id;
@@ -35,6 +36,10 @@ void applyConfig(const AppConfig &c);  // stores and persists, triggers poll
 
 // scan
 bool startScan(uint8_t from, uint8_t to, const std::vector<uint32_t> &bauds);
+bool startSecondaryScan(uint32_t baud);
+// Writes a new primary address into a meter (runs in the worker task).
+bool startSetAddress(const String &secondary, uint8_t address, uint32_t baud, String &err);
+String setAddressJson();
 void stopScan();
 String scanJson();
 

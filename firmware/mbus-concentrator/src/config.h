@@ -6,6 +6,7 @@
 struct MeterConfig {
   String name;
   uint8_t address = 0;
+  String secondary;         // 16 hex chars; if set, the meter is read via secondary addressing
   uint32_t baud = 2400;
   uint32_t id = 0;          // identification number seen at scan time (info only)
   String manufacturer;      // info only

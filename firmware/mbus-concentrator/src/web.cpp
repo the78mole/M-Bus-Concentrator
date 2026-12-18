@@ -24,6 +24,11 @@ static void sendError(const String &msg, int code = 400) {
 static void handleScanStart() {
   JsonDocument d;
   if (server.hasArg("plain") && deserializeJson(d, server.arg("plain"))) return sendError("invalid JSON");
+  if (d["mode"] == "secondary") {
+    uint32_t baud = d["baud"] | 2400;
+    if (!app::startSecondaryScan(baud)) return sendError("bus busy", 409);
+    return sendJson(app::scanJson());
+  }
   int from = d["from"] | 0, to = d["to"] | 250;
   if (from < 0 || to > 250 || from > to) return sendError("invalid address range");
   std::vector<uint32_t> bauds;
@@ -32,6 +37,18 @@ static void handleScanStart() {
   if (bauds.empty()) bauds.push_back(2400);
   if (!app::startScan(from, to, bauds)) return sendError("scan already running", 409);
   sendJson(app::scanJson());
+}
+
+static void handleSetAddress() {
+  JsonDocument d;
+  if (deserializeJson(d, server.arg("plain"))) return sendError("invalid JSON");
+  String sec = d["secondary"] | "";
+  sec.toUpperCase();
+  int addr = d["address"] | -1;
+  if (addr < 0 || addr > 250) return sendError("address must be 0..250");
+  String err;
+  if (!app::startSetAddress(sec, (uint8_t)addr, d["baud"] | 2400, err)) return sendError(err, 409);
+  sendJson(app::setAddressJson());
 }
 
 static void handleConfigGet() {
@@ -81,6 +98,8 @@ void begin() {
   server.on("/api/poll", HTTP_POST, [] { app::requestPoll(); sendJson("{\"ok\":true}"); });
   server.on("/api/scan", HTTP_GET, [] { sendJson(app::scanJson()); });
   server.on("/api/scan", HTTP_POST, handleScanStart);
+  server.on("/api/setaddress", HTTP_GET, [] { sendJson(app::setAddressJson()); });
+  server.on("/api/setaddress", HTTP_POST, handleSetAddress);
   server.on("/api/scan/stop", HTTP_POST, [] { app::stopScan(); sendJson(app::scanJson()); });
   server.on("/api/config", HTTP_GET, handleConfigGet);
   server.on("/api/config", HTTP_POST, handleConfigPost);

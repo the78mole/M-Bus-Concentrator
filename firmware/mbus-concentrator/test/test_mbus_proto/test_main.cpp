@@ -310,6 +310,71 @@ void test_manufacturer_codes() {
   TEST_ASSERT_EQUAL_STRING("LUG", manufacturerCode(0x32A7).c_str());
 }
 
+// ---- secondary addressing
+
+void test_select_frame() {
+  SecondaryAddress s;
+  TEST_ASSERT_TRUE(parseSecondary("71748504A7320704", s));
+  auto f = buildSelectFrame(s);
+  const uint8_t exp[] = {0x68, 0x0B, 0x0B, 0x68, 0x53, 0xFD, 0x52, 0x04, 0x85, 0x74,
+                         0x71, 0xA7, 0x32, 0x07, 0x04, 0xF4, 0x16};
+  TEST_ASSERT_EQUAL_size_t(sizeof exp, f.size());
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(exp, f.data(), sizeof exp);
+  std::string err;
+  TEST_ASSERT_TRUE(checkLongFrame(f.data(), f.size(), err));
+}
+
+void test_select_frame_all_wildcards() {
+  auto f = buildSelectFrame(SecondaryAddress());
+  const uint8_t exp[] = {0x68, 0x0B, 0x0B, 0x68, 0x53, 0xFD, 0x52, 0xFF, 0xFF, 0xFF,
+                         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x9A, 0x16};
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(exp, f.data(), sizeof exp);
+  TEST_ASSERT_EQUAL_STRING("FFFFFFFFFFFFFFFF", formatSecondary(SecondaryAddress()).c_str());
+}
+
+void test_set_primary_frame() {
+  auto f = buildSetPrimaryFrame(ADDR_SECONDARY, 5);
+  const uint8_t exp[] = {0x68, 0x06, 0x06, 0x68, 0x53, 0xFD, 0x51, 0x01, 0x7A, 0x05, 0x21, 0x16};
+  TEST_ASSERT_EQUAL_size_t(sizeof exp, f.size());
+  TEST_ASSERT_EQUAL_HEX8_ARRAY(exp, f.data(), sizeof exp);
+}
+
+void test_secondary_parse_format() {
+  SecondaryAddress s;
+  TEST_ASSERT_TRUE(parseSecondary("71748504a7320704", s));
+  TEST_ASSERT_EQUAL_HEX32(0x71748504, s.id);
+  TEST_ASSERT_EQUAL_HEX16(0x32A7, s.manufacturer);
+  TEST_ASSERT_EQUAL_STRING("LUG", manufacturerCode(s.manufacturer).c_str());
+  TEST_ASSERT_EQUAL_HEX8(0x07, s.version);
+  TEST_ASSERT_EQUAL_HEX8(0x04, s.medium);
+  TEST_ASSERT_EQUAL_STRING("71748504A7320704", formatSecondary(s).c_str());
+  TEST_ASSERT_TRUE(parseSecondary("7174FFFFFFFFFFFF", s));  // wildcard digits
+  TEST_ASSERT_FALSE(parseSecondary("7174850AA7320704", s));  // A is no BCD digit
+  TEST_ASSERT_FALSE(parseSecondary("71748504A73207", s));
+  TEST_ASSERT_FALSE(parseSecondary("71748504A732070G", s));
+}
+
+void test_set_id_digit() {
+  SecondaryAddress s;
+  setIdDigit(s, 0, 7);
+  TEST_ASSERT_EQUAL_STRING("7FFFFFFFFFFFFFFF", formatSecondary(s).c_str());
+  setIdDigit(s, 7, 4);
+  setIdDigit(s, 1, 1);
+  TEST_ASSERT_EQUAL_STRING("71FFFFF4FFFFFFFF", formatSecondary(s).c_str());
+  setIdDigit(s, 1, 0xF);
+  TEST_ASSERT_EQUAL_STRING("7FFFFFF4FFFFFFFF", formatSecondary(s).c_str());
+}
+
+void test_secondary_of_telegram() {
+  auto f = bytes(ZELSIUS_T1);
+  Telegram t;
+  bool more = false;
+  std::string err;
+  TEST_ASSERT_TRUE(decodeLongFrame(f.data(), f.size(), t, more, err));
+  TEST_ASSERT_EQUAL_HEX32(0x35001739, t.idBcd);
+  TEST_ASSERT_EQUAL_STRING("35001739496A8804", formatSecondary(secondaryOf(t)).c_str());
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -339,5 +404,11 @@ int main(int, char **) {
   RUN_TEST(test_ci78_without_header);
   RUN_TEST(test_synthetic_ci72_landis_gyr);
   RUN_TEST(test_manufacturer_codes);
+  RUN_TEST(test_select_frame);
+  RUN_TEST(test_select_frame_all_wildcards);
+  RUN_TEST(test_set_primary_frame);
+  RUN_TEST(test_secondary_parse_format);
+  RUN_TEST(test_set_id_digit);
+  RUN_TEST(test_secondary_of_telegram);
   return UNITY_END();
 }

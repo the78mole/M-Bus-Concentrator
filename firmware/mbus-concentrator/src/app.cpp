@@ -29,6 +29,7 @@ struct HistSample {
 };
 struct MeterHistory {
   uint8_t address = 0;
+  String secondary;
   uint32_t baud = 0;
   std::vector<HistSeries> series;
   std::deque<HistSample> samples;
@@ -70,9 +71,11 @@ static void remapHistory() {
   std::vector<MeterHistory> next(g_cfg.meters.size());
   for (size_t i = 0; i < g_cfg.meters.size(); i++) {
     next[i].address = g_cfg.meters[i].address;
+    next[i].secondary = g_cfg.meters[i].secondary;
     next[i].baud = g_cfg.meters[i].baud;
     for (auto &old : g_hist)
-      if (old.address == next[i].address && old.baud == next[i].baud && !old.series.empty()) {
+      if (old.address == next[i].address && old.secondary == next[i].secondary && old.baud == next[i].baud &&
+          !old.series.empty()) {
         next[i] = std::move(old);
         break;
       }
@@ -89,6 +92,16 @@ static uint32_t scanCurrentBaud = 0;
 static std::vector<uint32_t> scanBauds;
 static std::vector<ScanResult> scanResults;
 static uint32_t scanStartedAt = 0, scanFinishedAt = 0;
+static bool scanSecondaryMode = false;
+static String scanMask;
+static uint32_t scanProbes = 0;
+
+// set primary address job
+static volatile bool setAddrRequested = false, setAddrRunning = false;
+static String setAddrSecondary, setAddrError;
+static uint8_t setAddrTarget = 0;
+static uint32_t setAddrBaud = 2400;
+static bool setAddrDone = false, setAddrOk = false;
 
 // poll state
 static volatile bool pollRequested = true;
@@ -122,6 +135,7 @@ bool startScan(uint8_t from, uint8_t to, const std::vector<uint32_t> &bauds) {
   scanFrom = from;
   scanTo = to;
   scanBauds = bauds;
+  scanSecondaryMode = false;
   scanResults.clear();
   unlock();
   scanAbort = false;
@@ -129,14 +143,143 @@ bool startScan(uint8_t from, uint8_t to, const std::vector<uint32_t> &bauds) {
   return true;
 }
 
+bool startSecondaryScan(uint32_t baud) {
+  if (scanRunning || scanRequested || setAddrRequested || setAddrRunning) return false;
+  lock();
+  scanBauds = {baud};
+  scanSecondaryMode = true;
+  scanMask = "";
+  scanProbes = 0;
+  scanResults.clear();
+  unlock();
+  scanAbort = false;
+  scanRequested = true;
+  return true;
+}
+
+bool startSetAddress(const String &secondary, uint8_t address, uint32_t baud, String &err) {
+  mbus::SecondaryAddress s;
+  // a complete address of one meter: no wildcard digits in the ID
+  if (!mbus::parseSecondary(secondary.c_str(), s) || secondary.substring(0, 8).indexOf('F') >= 0) {
+    err = "invalid secondary address";
+    return false;
+  }
+  if (address > mbus::MAX_PRIMARY_ADDRESS) { err = "address must be 0..250"; return false; }
+  if (scanRunning || scanRequested || setAddrRunning || setAddrRequested) { err = "bus busy (scan running)"; return false; }
+  lock();
+  for (const auto &r : scanResults)
+    if (r.secondary.length() && r.secondary != secondary && r.address == address) {
+      unlock();
+      err = "address " + String(address) + " is already used by " + r.secondary;
+      return false;
+    }
+  setAddrSecondary = secondary;
+  setAddrTarget = address;
+  setAddrBaud = baud;
+  setAddrDone = false;
+  setAddrOk = false;
+  setAddrError = "";
+  unlock();
+  setAddrRequested = true;
+  return true;
+}
+
+String setAddressJson() {
+  JsonDocument doc;
+  lock();
+  doc["running"] = setAddrRequested || setAddrRunning;
+  doc["done"] = setAddrDone;
+  doc["ok"] = setAddrOk;
+  doc["secondary"] = setAddrSecondary;
+  doc["address"] = setAddrTarget;
+  if (setAddrError.length()) doc["error"] = setAddrError;
+  unlock();
+  String out;
+  serializeJson(doc, out);
+  return out;
+}
+
+static void doSetAddress() {
+  setAddrRunning = true;
+  setAddrRequested = false;
+  lock();
+  String sec = setAddrSecondary;
+  uint8_t target = setAddrTarget;
+  uint32_t baud = setAddrBaud;
+  unlock();
+  mbus::SecondaryAddress s;
+  mbus::parseSecondary(sec.c_str(), s);
+  String err;
+  bool ok = mbus::setPrimaryAddress(s, target, baud, err);
+  Serial.printf("setaddr: %s -> %u: %s\n", sec.c_str(), target, ok ? "ok" : err.c_str());
+  lock();
+  if (ok) {
+    uint8_t old = 0;
+    bool known = false;
+    for (auto &r : scanResults)
+      if (r.secondary == sec) { old = r.address; known = true; r.address = target; }
+    // meters configured by primary address follow the change
+    bool changed = false;
+    for (auto &m : g_cfg.meters) {
+      if (m.secondary.isEmpty() && known && m.address == old && m.baud == baud) {
+        char idbuf[9];
+        snprintf(idbuf, sizeof idbuf, "%08lu", (unsigned long)m.id);
+        if (sec.startsWith(idbuf)) { m.address = target; changed = true; }
+      }
+    }
+    if (changed) {
+      remapHistory();
+      config::save(g_cfg);
+    }
+  }
+  setAddrOk = ok;
+  setAddrError = err;
+  setAddrDone = true;
+  unlock();
+  setAddrRunning = false;
+}
+
 void stopScan() { scanAbort = true; }
 
 void requestPoll() { pollRequested = true; }
+
+static void onSecondaryFound(const mbus::Telegram &t, void *) {
+  ScanResult r{};
+  r.address = t.address;
+  r.secondary = mbus::formatSecondary(mbus::secondaryOf(t)).c_str();
+  r.baud = scanCurrentBaud;
+  r.detailed = true;
+  r.id = t.id;
+  r.manufacturer = t.manufacturer.c_str();
+  r.medium = t.medium;
+  r.version = t.version;
+  Serial.printf("scan2: found %s (primary %u)\n", r.secondary.c_str(), t.address);
+  lock();
+  bool dup = false;
+  for (const auto &o : scanResults) dup |= o.secondary == r.secondary;
+  if (!dup) scanResults.push_back(r);
+  unlock();
+}
+
+static void onSecondaryProgress(const mbus::SecondaryAddress &mask, void *) {
+  lock();
+  scanMask = mbus::formatSecondary(mask).c_str();
+  scanProbes++;
+  unlock();
+}
 
 static void doScan() {
   scanRunning = true;
   scanRequested = false;
   scanStartedAt = millis();
+  if (scanSecondaryMode) {
+    scanCurrentBaud = scanBauds.empty() ? 2400 : scanBauds[0];
+    mbus::SecondaryScanCallbacks cb{onSecondaryFound, onSecondaryProgress, &scanAbort, nullptr};
+    mbus::scanSecondary(scanCurrentBaud, cb);
+    scanFinishedAt = millis();
+    scanRunning = false;
+    return;
+  }
   std::vector<uint32_t> bauds;
   lock();
   bauds = scanBauds;
@@ -178,11 +321,15 @@ static void doPoll() {
   std::vector<MeterConfig> meters = g_cfg.meters;
   unlock();
   for (size_t i = 0; i < meters.size(); i++) {
-    if (scanRequested) break;  // a scan was requested: let it run, poll again later
+    if (scanRequested || setAddrRequested) break;  // let scan / address change run first
     pollIndex = i;
     Reading r;
     String err;
-    r.ok = mbus::readMeter(meters[i].address, meters[i].baud, r.telegram, err);
+    mbus::SecondaryAddress sec;
+    if (meters[i].secondary.length() && mbus::parseSecondary(meters[i].secondary.c_str(), sec))
+      r.ok = mbus::readMeterSecondary(sec, meters[i].baud, r.telegram, err);
+    else
+      r.ok = mbus::readMeter(meters[i].address, meters[i].baud, r.telegram, err);
     r.valid = true;
     r.error = err;
     r.atMillis = millis();
@@ -193,7 +340,7 @@ static void doPoll() {
     lock();
     // config may have changed meanwhile: only store if the meter is still the same
     if (i < g_cfg.meters.size() && g_cfg.meters[i].address == meters[i].address &&
-        g_cfg.meters[i].baud == meters[i].baud) {
+        g_cfg.meters[i].secondary == meters[i].secondary && g_cfg.meters[i].baud == meters[i].baud) {
       if (g_readings.size() != g_cfg.meters.size()) g_readings.resize(g_cfg.meters.size());
       g_readings[i] = r;
       if (r.ok) addHistory(i, r.telegram);
@@ -207,7 +354,9 @@ static void doPoll() {
 
 static void worker(void *) {
   for (;;) {
-    if (scanRequested) {
+    if (setAddrRequested) {
+      doSetAddress();
+    } else if (scanRequested) {
       doScan();
     } else {
       lock();
@@ -237,6 +386,11 @@ String scanJson() {
   JsonDocument doc;
   lock();
   doc["running"] = scanRunning || scanRequested;
+  doc["mode"] = scanSecondaryMode ? "secondary" : "primary";
+  if (scanSecondaryMode) {
+    doc["mask"] = scanMask;
+    doc["probes"] = scanProbes;
+  }
   doc["from"] = scanFrom;
   doc["to"] = scanTo;
   doc["current"] = scanCurrent;
@@ -250,6 +404,7 @@ String scanJson() {
   for (const auto &r : scanResults) {
     JsonObject o = arr.add<JsonObject>();
     o["address"] = r.address;
+    if (r.secondary.length()) o["secondary"] = r.secondary;
     o["baud"] = r.baud;
     o["detailed"] = r.detailed;
     o["id"] = r.id;
@@ -274,6 +429,7 @@ String readingsJson() {
     o["index"] = i;
     o["name"] = m.name;
     o["address"] = m.address;
+    if (m.secondary.length()) o["secondary"] = m.secondary;
     o["baud"] = m.baud;
     o["polling"] = polling && pollIndex == (int)i;
     if (i >= g_readings.size() || !g_readings[i].valid) continue;
