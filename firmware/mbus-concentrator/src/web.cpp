@@ -197,7 +197,7 @@ void begin() {
     JsonDocument d;
     if (deserializeJson(d, server.arg("plain"))) return sendError("invalid JSON");
     String err;
-    if (!githubota::start(d["url"] | "", err)) return sendError(err, 409);
+    if (!githubota::start(d["url"] | "", d["sha256"] | "", err)) return sendError(err, 409);
     sendJson("{\"ok\":true}");
   });
   server.on("/api/ota/github", HTTP_GET, [] {
