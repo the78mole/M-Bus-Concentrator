@@ -94,6 +94,9 @@ void begin(const char *hostname) {
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(hostname);
+  // Modem sleep makes the station miss frames on some APs (web server reachable by ping,
+  // but HTTP answers stall). We run from USB/mains, so keep the radio awake.
+  WiFi.setSleep(false);
   // Default is a fast scan that joins the first AP with a matching SSID (lowest channel).
   // Used for auto-reconnects; our own connects pick the BSSID explicitly (connectStrongest).
   WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);

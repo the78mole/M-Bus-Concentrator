@@ -62,9 +62,17 @@ void setup() {
   web::begin();
 }
 
+// Logs loop iterations that block for long (diagnoses an unresponsive web server).
+static void timed(const char *what, void (*fn)()) {
+  uint32_t t0 = millis();
+  fn();
+  uint32_t dt = millis() - t0;
+  if (dt > 500) Serial.printf("loop: %s blocked %lu ms\n", what, (unsigned long)dt);
+}
+
 void loop() {
-  wifisetup::loop();
-  web::loop();
+  timed("wifi", wifisetup::loop);
+  timed("web", web::loop);
   updateLed();
   delay(2);
 }
