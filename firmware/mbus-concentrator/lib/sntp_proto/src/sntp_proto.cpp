@@ -40,16 +40,24 @@ void buildRequest(uint8_t out[PACKET_SIZE], uint64_t transmitNtp) {
   put64(out + 40, transmitNtp);
 }
 
+struct ErrorText {
+  Error error;
+  const char *text;
+};
+
+static const ErrorText ERROR_TEXTS[] = {
+    {Error::None, "ok"},
+    {Error::ShortPacket, "short packet"},
+    {Error::NotServer, "not a server reply"},
+    {Error::KissOfDeath, "kiss-of-death"},
+    {Error::Unsynchronized, "server not synchronized"},
+    {Error::OriginMismatch, "reply does not match request"},
+    {Error::ZeroTransmit, "no transmit time"},
+};
+
 const char *errorText(Error e) {
-  switch (e) {
-    case Error::None: return "ok";
-    case Error::ShortPacket: return "short packet";
-    case Error::NotServer: return "not a server reply";
-    case Error::KissOfDeath: return "kiss-of-death";
-    case Error::Unsynchronized: return "server not synchronized";
-    case Error::OriginMismatch: return "reply does not match request";
-    case Error::ZeroTransmit: return "no transmit time";
-  }
+  for (const auto &t : ERROR_TEXTS)
+    if (t.error == e) return t.text;
   return "?";
 }
 

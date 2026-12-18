@@ -45,22 +45,7 @@ static void forceTx(bool high) {
                 high ? "MARK (~30 V idle)" : "SPACE (~12 V below mark)");
 }
 
-static void printHelp() {
-  Serial.println();
-  Serial.println("M-Bus test firmware - commands:");
-  Serial.println("  h          force TX HIGH (bus idle / mark)  -> measure bus voltage");
-  Serial.println("  l          force TX LOW (bus space)         -> measure bus voltage");
-  Serial.println("  u          back to UART mode (TX idles HIGH)");
-  Serial.println("  p          toggle continuous 0x55 pattern (scope / meter average)");
-  Serial.println("  b <baud>   set baud rate (default 2400, 8E1)");
-  Serial.println("  n <addr>   send SND_NKE to primary address (0..250, 254 = broadcast)");
-  Serial.println("  r <addr>   send REQ_UD2 and dump the answer");
-  Serial.println("  s          scan primary addresses 0..250 with SND_NKE");
-  Serial.println("  x          swap TX/RX pins (GPIO12 <-> GPIO13)");
-  Serial.println("  o          show OVERLOAD input level");
-  Serial.println("  ?          this help");
-  Serial.println("LED: green = UART idle, blue = pattern, yellow = TX forced, red = OVERLOAD changed to active");
-}
+static void printHelp();
 
 static bool ensureUart() {
   if (txMode != TxMode::Uart) startUart();
@@ -130,51 +115,78 @@ static void cmdReqUd2(int addr) {
   }
 }
 
+// --- console commands: one table row per key, help is generated from it --------
+
+static void cmdHigh(long) { forceTx(true); led(16, 16, 0); }
+static void cmdLow(long) { forceTx(false); led(16, 16, 0); }
+static void cmdUart(long) { pattern = false; startUart(); led(0, 16, 0); }
+static void cmdPattern(long) {
+  ensureUart();
+  pattern = !pattern;
+  Serial.printf("pattern %s\n", pattern ? "ON (0x55 continuous)" : "OFF");
+  led(0, pattern ? 0 : 16, pattern ? 16 : 0);
+}
+static void cmdBaud(long arg) {
+  if (arg > 0) { baud = arg; startUart(); } else Serial.println("usage: b <baud>");
+}
+static void cmdNkeArg(long arg) {
+  if (arg >= 0 && arg <= 255) cmdNke(arg); else Serial.println("usage: n <addr>");
+}
+static void cmdReqArg(long arg) {
+  if (arg >= 0 && arg <= 255) cmdReqUd2(arg); else Serial.println("usage: r <addr>");
+}
+static void cmdScan(long) {
+  Serial.println("scanning 0..250 ...");
+  for (int a = 0; a <= 250; a++) cmdNke(a, false);
+  Serial.println("scan done");
+}
+static void cmdSwap(long) {
+  bool wasForced = txMode != TxMode::Uart;
+  bool wasHigh = txMode == TxMode::ForceHigh;
+  Serial1.end();
+  pinMode(PIN_TX, INPUT_PULLUP);
+  int t = PIN_TX; PIN_TX = PIN_RX; PIN_RX = t;
+  Serial.printf("swapped: TX=GPIO%d RX=GPIO%d\n", PIN_TX, PIN_RX);
+  if (wasForced) forceTx(wasHigh); else startUart();
+}
+static void cmdOverload(long) { Serial.printf("OVERLOAD = %s\n", digitalRead(PIN_OVERLOAD) ? "HIGH" : "LOW"); }
+static void cmdHelp(long) { printHelp(); }
+
+struct Command {
+  char key;
+  void (*run)(long arg);
+  const char *usage;
+  const char *help;
+};
+
+static const Command COMMANDS[] = {
+    {'h', cmdHigh, "h", "force TX HIGH (bus idle / mark)  -> measure bus voltage"},
+    {'l', cmdLow, "l", "force TX LOW (bus space)         -> measure bus voltage"},
+    {'u', cmdUart, "u", "back to UART mode (TX idles HIGH)"},
+    {'p', cmdPattern, "p", "toggle continuous 0x55 pattern (scope / meter average)"},
+    {'b', cmdBaud, "b <baud>", "set baud rate (default 2400, 8E1)"},
+    {'n', cmdNkeArg, "n <addr>", "send SND_NKE to primary address (0..250, 254 = broadcast)"},
+    {'r', cmdReqArg, "r <addr>", "send REQ_UD2 and dump the answer"},
+    {'s', cmdScan, "s", "scan primary addresses 0..250 with SND_NKE"},
+    {'x', cmdSwap, "x", "swap TX/RX pins (GPIO12 <-> GPIO13)"},
+    {'o', cmdOverload, "o", "show OVERLOAD input level"},
+    {'?', cmdHelp, "?", "this help"},
+};
+
+static void printHelp() {
+  Serial.println();
+  Serial.println("M-Bus test firmware - commands:");
+  for (const auto &c : COMMANDS) Serial.printf("  %-10s %s\n", c.usage, c.help);
+  Serial.println("LED: green = UART idle, blue = pattern, yellow = TX forced, red = OVERLOAD changed to active");
+}
+
 static void handle(String cmd) {
   cmd.trim();
   if (!cmd.length()) return;
-  char c = cmd[0];
   long arg = cmd.length() > 1 ? cmd.substring(1).toInt() : -1;
-  switch (c) {
-    case 'h': forceTx(true); led(16, 16, 0); break;
-    case 'l': forceTx(false); led(16, 16, 0); break;
-    case 'u': pattern = false; startUart(); led(0, 16, 0); break;
-    case 'p':
-      ensureUart();
-      pattern = !pattern;
-      Serial.printf("pattern %s\n", pattern ? "ON (0x55 continuous)" : "OFF");
-      led(0, pattern ? 0 : 16, pattern ? 16 : 0);
-      break;
-    case 'b':
-      if (arg > 0) { baud = arg; startUart(); } else Serial.println("usage: b <baud>");
-      break;
-    case 'n':
-      if (arg >= 0 && arg <= 255) cmdNke(arg); else Serial.println("usage: n <addr>");
-      break;
-    case 'r':
-      if (arg >= 0 && arg <= 255) cmdReqUd2(arg); else Serial.println("usage: r <addr>");
-      break;
-    case 's':
-      Serial.println("scanning 0..250 ...");
-      for (int a = 0; a <= 250; a++) cmdNke(a, false);
-      Serial.println("scan done");
-      break;
-    case 'x': {
-      bool wasForced = txMode != TxMode::Uart;
-      bool wasHigh = txMode == TxMode::ForceHigh;
-      Serial1.end();
-      pinMode(PIN_TX, INPUT_PULLUP);
-      int t = PIN_TX; PIN_TX = PIN_RX; PIN_RX = t;
-      Serial.printf("swapped: TX=GPIO%d RX=GPIO%d\n", PIN_TX, PIN_RX);
-      if (wasForced) forceTx(wasHigh); else startUart();
-      break;
-    }
-    case 'o':
-      Serial.printf("OVERLOAD = %s\n", digitalRead(PIN_OVERLOAD) ? "HIGH" : "LOW");
-      break;
-    case '?': printHelp(); break;
-    default: Serial.println("unknown command, ? for help");
-  }
+  for (const auto &c : COMMANDS)
+    if (c.key == cmd[0]) { c.run(arg); return; }
+  Serial.println("unknown command, ? for help");
 }
 
 void setup() {
