@@ -76,7 +76,14 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <div class="tab" id="t-bus">
 <section><h2>Zähler</h2>
 <div class="row"><button id="bPoll">Jetzt abfragen</button><span id="pollMsg" class="mut"></span></div>
-<div id="meters" class="mut">Noch keine Zähler ausgewählt. Bus scannen und Zähler hinzufügen.</div></section>
+<div id="meters" class="mut">Noch keine Zähler ausgewählt. Unter <a href="#settings">Einstellungen</a> den Bus scannen und Zähler übernehmen.</div></section>
+</div>
+
+<div class="tab" id="t-settings"><section><h2>Abfrage</h2>
+<div class="row">Abfrageintervall <input type="number" id="interval" min="10" step="10"> Sekunden</div>
+<table><thead><tr><th>Name</th><th>Adresse</th><th>Baud</th><th>Info</th><th></th></tr></thead><tbody id="cfgMeters"></tbody></table>
+<div class="row" style="margin-top:.8rem"><button id="bAdd" class="sec">Zähler manuell hinzufügen</button>
+<button id="bSave">Speichern</button><span id="cfgMsg" class="mut"></span></div></section>
 <section><h2>Bus-Scan</h2>
 <div class="row"><label><input type="radio" name="smode" value="primary" checked> Primäradressen</label>
 <label><input type="radio" name="smode" value="secondary"> Sekundäradressen</label></div>
@@ -88,13 +95,7 @@ Baudrate <label><input type="checkbox" class="bd" value="300"> 300</label>
 <button id="bScan">Scan starten</button><button id="bStop" class="sec" disabled>Stopp</button></div>
 <div class="row"><div class="bar"><div id="prog"></div></div><span id="scanMsg" class="mut"></span></div>
 <table><thead id="foundHead"></thead><tbody id="found"></tbody></table>
-<p class="mut" style="font-size:.85rem" id="scanHint"></p></section></div>
-
-<div class="tab" id="t-settings"><section><h2>Abfrage</h2>
-<div class="row">Abfrageintervall <input type="number" id="interval" min="10" step="10"> Sekunden</div>
-<table><thead><tr><th>Name</th><th>Adresse</th><th>Baud</th><th>Info</th><th></th></tr></thead><tbody id="cfgMeters"></tbody></table>
-<div class="row" style="margin-top:.8rem"><button id="bAdd" class="sec">Zähler manuell hinzufügen</button>
-<button id="bSave">Speichern</button><span id="cfgMsg" class="mut"></span></div></section>
+<p class="mut" style="font-size:.85rem" id="scanHint"></p></section>
 <section><h2>Uhrzeit</h2>
 <div class="row"><label><input type="checkbox" id="ntpGw"> Zuerst Default-Gateway fragen</label></div>
 <div class="row">NTP-Server <input id="ntp" placeholder="pool.ntp.org" style="width:14rem"> <button id="bNtp" class="sec">Jetzt synchronisieren</button><span id="ntpMsg" class="mut"></span></div>
@@ -147,7 +148,7 @@ async function loadReadings(){try{readingsList=await api('readings')}catch(e){re
 async function loadHist(i){try{hist[i]=await api('history?meter='+i)}catch(e){}}
 function cur(m,name){return (m.records||[]).find(r=>r.name==name&&!r.storage&&!r.function&&!r.tariff&&!r.subunit&&r.value!==undefined)}
 function renderMeters(){const el=$('meters');
- if(!readingsList.length){el.className='mut';el.innerHTML='Noch keine Zähler ausgewählt. Bus scannen und Zähler hinzufügen.';return}
+ if(!readingsList.length){el.className='mut';el.innerHTML='Noch keine Zähler ausgewählt. Unter <a href="#settings">Einstellungen</a> den Bus scannen und Zähler übernehmen.';return}
  el.className='';el.innerHTML=readingsList.map(m=>{const isOpen=open.has(m.index);
   const adr=m.secondary?'Sek. '+m.secondary:'Adr. '+m.address;
   let st='<span class="dot"></span>',sub=adr+' · '+m.baud+' Bd',chips='';
