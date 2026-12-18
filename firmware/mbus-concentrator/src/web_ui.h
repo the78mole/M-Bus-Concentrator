@@ -60,7 +60,7 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <tr><td>M-Bus-Master</td><td>TTL-zu-M-Bus-Modul, ca. 27 V Ruhepegel, VIN aus 5 V (USB)</td></tr>
 <tr><td>UART</td><td>GPIO12 TX → TXD, GPIO13 RX ← RXD, 8E1</td></tr>
 <tr><td>OVERLOAD (GPIO14)</td><td id="iOvl">–</td></tr>
-<tr><td>Status-LED (GPIO18)</td><td>grün = ok, gelb = kein WLAN, rot = Überlast</td></tr>
+<tr><td>Status-LED (GPIO18)</td><td>grün = ok, gelb = kein WLAN, rot = Überlast, blau flackernd = Verkehr auf dem M-Bus</td></tr>
 </tbody></table></section>
 <section><h2>Netzwerk</h2><table class="kv"><tbody>
 <tr><td>SSID</td><td id="iSsid">–</td></tr><tr><td>Signal</td><td id="iRssi">–</td></tr>
@@ -71,6 +71,7 @@ details{margin-top:.6rem}summary{cursor:pointer;color:var(--mut)}code{font-size:
 <tr><td>Laufzeit</td><td id="iUp">–</td></tr><tr><td>Uhrzeit</td><td id="iTime">–</td></tr>
 <tr><td>Zeitserver</td><td id="iNtp">–</td></tr>
 <tr><td>Zähler konfiguriert</td><td id="iMeters">–</td></tr><tr><td>Abfrageintervall</td><td id="iInt">–</td></tr>
+<tr><td>Bus-Belegung</td><td id="iDuty">–</td></tr>
 </tbody></table></section></div></div>
 
 <div class="tab" id="t-bus">
@@ -135,6 +136,7 @@ async function loadStatus(){try{status=await api('status');
  $('iTime').textContent=status.time?new Date(status.time*1000).toLocaleString('de-DE'):'nicht synchronisiert';
  $('iNtp').textContent=ntpText(status.ntp);
  $('iMeters').textContent=status.meters;$('iInt').textContent=dur(status.interval);
+ const bus=status.bus;$('iDuty').textContent=bus?bus.dutyPct.toLocaleString('de-DE',{maximumFractionDigits:1})+' % (Abfragelauf Ø '+(bus.avgRunMs/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' s, zuletzt '+(bus.lastRunMs/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' s, '+bus.runs+(bus.runs==1?' Lauf':' Läufe')+')':'noch kein Abfragelauf';
  $('iOvl').textContent=status.overload?'aktiv – Bus überlastet oder Kurzschluss':'inaktiv (ok)';$('iOvl').className=status.overload?'err':'ok';
  if(status.seq!==lastSeq){lastSeq=status.seq;await loadReadings()}}catch(e){$('sBus').textContent='keine Verbindung';$('sBus').className='err'}}
 async function loadInfo(){try{const i=await api('info');$('sWifi').textContent=i.ssid+' ('+i.rssi+' dBm)';

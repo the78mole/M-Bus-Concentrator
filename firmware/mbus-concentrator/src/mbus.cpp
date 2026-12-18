@@ -5,6 +5,10 @@ namespace mbus {
 static HardwareSerial &port = Serial1;
 static int g_rx = -1, g_tx = -1;
 static uint32_t g_baud = 0;
+static volatile uint32_t g_lastActivity = 0;
+
+static inline void activity() { g_lastActivity = millis(); }
+uint32_t lastActivityMs() { return g_lastActivity; }
 
 void begin(int rxPin, int txPin) {
   g_rx = rxPin;
@@ -27,7 +31,7 @@ static int readByte(uint32_t timeoutMs) {
   uint32_t start = millis();
   while (millis() - start < timeoutMs) {
     int c = port.read();
-    if (c >= 0) return c;
+    if (c >= 0) { activity(); return c; }
     vTaskDelay(1);
   }
   return -1;
@@ -37,8 +41,10 @@ static void sendShort(uint8_t c, uint8_t a) {
   uint8_t f[5];
   buildShortFrame(c, a, f);
   while (port.available()) port.read();
+  activity();
   port.write(f, sizeof(f));
   port.flush();
+  activity();
 }
 
 // Reads a complete long frame into buf. Returns its length or -1.
@@ -65,8 +71,10 @@ static int readLongFrame(uint8_t *buf, size_t max, String &err) {
 
 static void sendLong(const std::vector<uint8_t> &f) {
   while (port.available()) port.read();
+  activity();
   port.write(f.data(), f.size());
   port.flush();
+  activity();
 }
 
 // Waits until the bus has been quiet for quietMs; returns the number of bytes dropped.
@@ -74,7 +82,7 @@ static int drain(uint32_t quietMs) {
   int n = 0;
   uint32_t t = millis();
   while (millis() - t < quietMs) {
-    if (port.read() >= 0) { n++; t = millis(); }
+    if (port.read() >= 0) { n++; t = millis(); activity(); }
     vTaskDelay(1);
   }
   return n;
@@ -87,7 +95,7 @@ bool sndNke(uint8_t address, uint32_t baud) {
   // let possible collisions / garbage settle
   uint32_t t = millis();
   while (millis() - t < 20) {
-    if (port.read() >= 0) t = millis();
+    if (port.read() >= 0) { t = millis(); activity(); }
     vTaskDelay(1);
   }
   return b == ACK;

@@ -108,6 +108,9 @@ static volatile bool pollRequested = true;
 static volatile bool polling = false;
 static uint32_t lastPollAt = 0;
 static int pollIndex = -1;
+// durations of the last complete poll runs (all configured meters), for the duty cycle
+static const size_t RUN_HISTORY = 10;
+static std::deque<uint32_t> g_runMs;
 
 void lock() { xSemaphoreTakeRecursive(mtx, portMAX_DELAY); }
 void unlock() { xSemaphoreGiveRecursive(mtx); }
@@ -330,8 +333,10 @@ static void doPoll() {
   lock();
   std::vector<MeterConfig> meters = g_cfg.meters;
   unlock();
+  uint32_t runStart = millis();
+  bool complete = true;
   for (size_t i = 0; i < meters.size(); i++) {
-    if (scanRequested || setAddrRequested) break;  // let scan / address change run first
+    if (scanRequested || setAddrRequested) { complete = false; break; }  // let scan / address change run first
     pollIndex = i;
     Reading r;
     String err;
@@ -357,6 +362,14 @@ static void doPoll() {
       g_pollSeq++;
     }
     unlock();
+  }
+  if (complete && !meters.empty()) {
+    uint32_t ms = millis() - runStart;
+    lock();
+    g_runMs.push_back(ms);
+    while (g_runMs.size() > RUN_HISTORY) g_runMs.pop_front();
+    unlock();
+    Serial.printf("poll: run took %lu ms\n", (unsigned long)ms);
   }
   pollIndex = -1;
   polling = false;
@@ -493,6 +506,19 @@ String statusJson() {
   doc["nextPoll"] = since >= interval ? 0 : interval - since;
   doc["heap"] = ESP.getFreeHeap();
   doc["seq"] = g_pollSeq;
+  lock();
+  if (!g_runMs.empty()) {
+    uint64_t sum = 0;
+    for (uint32_t v : g_runMs) sum += v;
+    uint32_t avg = sum / g_runMs.size();
+    JsonObject bus = doc["bus"].to<JsonObject>();
+    bus["lastRunMs"] = g_runMs.back();
+    bus["avgRunMs"] = avg;
+    bus["runs"] = g_runMs.size();
+    // share of time the bus is busy with regular polling: run time / interval
+    bus["dutyPct"] = interval ? 100.0f * avg / (interval * 1000.0f) : 0;
+  }
+  unlock();
   lock();
   doc["meters"] = g_cfg.meters.size();
   unlock();

@@ -172,3 +172,12 @@ is connected. With several meters, each needs its own primary address.
 | green | WiFi connected, bus ok |
 | yellow | no WiFi |
 | red | OVERLOAD from the M-Bus module (bus short or too many loads) |
+| blue, flickering | bytes are sent or received on the M-Bus (overrides green/yellow) |
+
+## Bus duty cycle
+
+Every complete poll run (all configured meters in a row) is timed. The status
+page shows the average of the last 10 runs, the last run and the resulting bus
+duty cycle `average run time / polling interval`, e.g. 2 s per run at a 60 s
+interval = 3.3 %. Scans and address changes are not counted. `/api/status`
+carries the values as `bus: {lastRunMs, avgRunMs, runs, dutyPct}`.

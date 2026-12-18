@@ -8,6 +8,8 @@ namespace mbus {
 
 void begin(int rxPin, int txPin);
 void setBaud(uint32_t baud);
+// millis() of the last byte sent or received (for the activity LED)
+uint32_t lastActivityMs();
 
 // SND_NKE, returns true if the slave acknowledged with E5.
 bool sndNke(uint8_t address, uint32_t baud);
