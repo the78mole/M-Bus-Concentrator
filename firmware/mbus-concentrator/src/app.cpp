@@ -2,6 +2,9 @@
 
 #include <ArduinoJson.h>
 
+#include <cmath>
+#include <deque>
+
 #include "pins.h"
 
 namespace app {
@@ -9,6 +12,69 @@ namespace app {
 static SemaphoreHandle_t mtx;
 static AppConfig g_cfg;
 static std::vector<Reading> g_readings;  // index matches g_cfg.meters
+
+// --- history: instantaneous values of the last hour, per meter, in RAM -------------
+static const uint32_t HISTORY_SECONDS = 3600;
+static const size_t HISTORY_MAX_SAMPLES = 360;  // one hour at the minimum interval of 10 s
+
+struct HistSeries {
+  std::string name;
+  std::string unit;
+};
+struct HistSample {
+  uint32_t t;  // seconds since boot
+  std::vector<float> v;
+};
+struct MeterHistory {
+  uint8_t address = 0;
+  uint32_t baud = 0;
+  std::vector<HistSeries> series;
+  std::deque<HistSample> samples;
+};
+static std::vector<MeterHistory> g_hist;  // index matches g_cfg.meters
+
+static void addHistory(size_t idx, const mbus::Telegram &t) {
+  if (idx >= g_hist.size()) return;
+  MeterHistory &h = g_hist[idx];
+  HistSample s;
+  s.t = millis() / 1000;
+  s.v.assign(h.series.size(), NAN);
+  for (const auto &r : t.records) {
+    // current values only: storage 0, instantaneous, no tariff/subunit
+    if (!r.isNumber || r.storage || r.function || r.tariff || r.subunit) continue;
+    size_t col = h.series.size();
+    for (size_t k = 0; k < h.series.size(); k++)
+      if (h.series[k].name == r.name && h.series[k].unit == r.unit) { col = k; break; }
+    if (col == h.series.size()) {
+      h.series.push_back({r.name, r.unit});
+      for (auto &old : h.samples) old.v.push_back(NAN);
+      s.v.push_back(NAN);
+    }
+    if (std::isnan(s.v[col])) s.v[col] = (float)r.value;
+  }
+  h.samples.push_back(std::move(s));
+  uint32_t now = millis() / 1000;
+  while (!h.samples.empty() &&
+         (h.samples.size() > HISTORY_MAX_SAMPLES || now - h.samples.front().t > HISTORY_SECONDS))
+    h.samples.pop_front();
+}
+
+// Keeps the history of meters whose address/baud did not change.
+static void remapHistory() {
+  std::vector<MeterHistory> next(g_cfg.meters.size());
+  for (size_t i = 0; i < g_cfg.meters.size(); i++) {
+    next[i].address = g_cfg.meters[i].address;
+    next[i].baud = g_cfg.meters[i].baud;
+    for (auto &old : g_hist)
+      if (old.address == next[i].address && old.baud == next[i].baud && !old.series.empty()) {
+        next[i] = std::move(old);
+        break;
+      }
+  }
+  g_hist = std::move(next);
+}
+
+static uint32_t g_pollSeq = 0;  // increments after every completed meter read
 
 // scan state
 static volatile bool scanRequested = false, scanRunning = false, scanAbort = false;
@@ -35,6 +101,7 @@ void applyConfig(const AppConfig &c) {
   lock();
   g_cfg = c;
   g_readings.assign(g_cfg.meters.size(), Reading());
+  remapHistory();
   config::save(g_cfg);
   unlock();
   pollRequested = true;
@@ -120,6 +187,8 @@ static void doPoll() {
         g_cfg.meters[i].baud == meters[i].baud) {
       if (g_readings.size() != g_cfg.meters.size()) g_readings.resize(g_cfg.meters.size());
       g_readings[i] = r;
+      if (r.ok) addHistory(i, r.telegram);
+      g_pollSeq++;
     }
     unlock();
   }
@@ -146,6 +215,7 @@ void begin() {
   pinMode(PIN_MBUS_OVERLOAD, INPUT_PULLUP);
   config::load(g_cfg);
   g_readings.assign(g_cfg.meters.size(), Reading());
+  remapHistory();
   mbus::begin(PIN_MBUS_RX, PIN_MBUS_TX);
   xTaskCreate(worker, "mbus", 8192, nullptr, 2, nullptr);
 }
@@ -243,10 +313,47 @@ String statusJson() {
   uint32_t since = (millis() - lastPollAt) / 1000;
   doc["nextPoll"] = since >= interval ? 0 : interval - since;
   doc["heap"] = ESP.getFreeHeap();
+  doc["seq"] = g_pollSeq;
+  lock();
+  doc["meters"] = g_cfg.meters.size();
+  unlock();
   time_t now = time(nullptr);
   if (now > 1700000000) doc["time"] = (uint32_t)now;
   String out;
   serializeJson(doc, out);
+  return out;
+}
+
+String historyJson(size_t idx) {
+  String out;
+  lock();
+  if (idx >= g_hist.size()) {
+    unlock();
+    return "{\"series\":[],\"t\":[]}";
+  }
+  const MeterHistory &h = g_hist[idx];
+  uint32_t now = millis() / 1000;
+  out.reserve(64 + h.samples.size() * (8 + 10 * h.series.size()));
+  out = "{\"series\":[";
+  for (size_t k = 0; k < h.series.size(); k++) {
+    JsonDocument d;
+    d["name"] = h.series[k].name;
+    d["unit"] = h.series[k].unit;
+    JsonArray v = d["v"].to<JsonArray>();
+    for (const auto &s : h.samples) {
+      if (k < s.v.size() && !std::isnan(s.v[k])) v.add(s.v[k]);
+      else v.add(nullptr);
+    }
+    if (k) out += ",";
+    serializeJson(d, out);
+  }
+  out += "],\"t\":[";
+  for (size_t j = 0; j < h.samples.size(); j++) {
+    if (j) out += ",";
+    out += String(now - h.samples[j].t);  // seconds ago
+  }
+  out += "]}";
+  unlock();
   return out;
 }
 

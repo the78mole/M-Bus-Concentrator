@@ -55,6 +55,16 @@ static void handleInfo() {
   d["rssi"] = WiFi.RSSI();
   d["mac"] = WiFi.macAddress();
   d["hostname"] = WiFi.getHostname();
+  d["chip"] = ESP.getChipModel();
+  d["chipRev"] = ESP.getChipRevision();
+  d["cpuMHz"] = ESP.getCpuFreqMHz();
+  d["flash"] = ESP.getFlashChipSize();
+  d["psram"] = ESP.getPsramSize();
+  d["psramFree"] = ESP.getFreePsram();
+  d["heapSize"] = ESP.getHeapSize();
+  d["sketch"] = ESP.getSketchSize();
+  d["sketchFree"] = ESP.getFreeSketchSpace();
+  d["sdk"] = ESP.getSdkVersion();
   String s;
   serializeJson(d, s);
   sendJson(s);
@@ -65,6 +75,7 @@ void begin() {
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/readings", HTTP_GET, [] { sendJson(app::readingsJson()); });
+  server.on("/api/history", HTTP_GET, [] { sendJson(app::historyJson(server.arg("meter").toInt())); });
   server.on("/api/poll", HTTP_POST, [] { app::requestPoll(); sendJson("{\"ok\":true}"); });
   server.on("/api/scan", HTTP_GET, [] { sendJson(app::scanJson()); });
   server.on("/api/scan", HTTP_POST, handleScanStart);

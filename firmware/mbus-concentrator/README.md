@@ -95,12 +95,25 @@ flowchart LR
 
 ## Web UI and REST API
 
+The web UI has three tabs:
+
+* **Übersicht**: hardware, network and system info
+* **Bus-Teilnehmer**: one collapsible panel per configured meter with its key
+  current values; expanded, it shows a chart per measurement for the last hour
+  plus all records and the raw telegrams. The bus scan sits below.
+* **Einstellungen**: polling interval, meter list, reboot
+
+The device keeps the current (storage 0) numeric values of the last hour per
+meter in RAM (max. 360 samples, i.e. one hour at the minimum interval of 10 s).
+The history is lost on reboot.
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/` | Web UI |
 | GET | `/api/status` | uptime, overload, scan/poll state, seconds until next poll |
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last decoded telegram per configured meter |
+| GET | `/api/history?meter=<i>` | last hour of current values: `{"series":[{"name","unit","v":[…]}],"t":[seconds ago…]}` |
 | POST | `/api/poll` | poll all meters now |
 | GET/POST | `/api/scan` | scan state / start scan `{"from":0,"to":250,"bauds":[2400]}` |
 | POST | `/api/scan/stop` | abort scan |

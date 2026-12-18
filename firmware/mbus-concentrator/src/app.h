@@ -42,6 +42,7 @@ String scanJson();
 void requestPoll();
 String readingsJson();
 String statusJson();
+String historyJson(size_t meterIndex);  // last hour of current values
 
 bool overload();
 }  // namespace app
