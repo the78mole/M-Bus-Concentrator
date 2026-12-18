@@ -23,7 +23,9 @@ struct State {
   String source;          // "gateway" or "server"
   String lastError;
   uint8_t stratum = 0;
-  int32_t offsetMs = 0, delayMs = 0;
+  int64_t offsetMs = 0;
+  int32_t delayMs = 0;
+  bool stepped = false;   // clock was set from scratch (offset > 1 h, e.g. first sync after boot)
   uint32_t lastSync = 0;  // epoch of last successful sync
   uint32_t lastAttemptMs = 0;
   bool synced = false;
@@ -105,7 +107,8 @@ static bool syncWith(const String &host, const char *source) {
         st.server = host == ip.toString() ? host : host + " (" + ip.toString() + ")";
         st.source = source;
         st.stratum = stratum;
-        st.offsetMs = (int32_t)(offset / 1000);
+        st.offsetMs = offset / 1000;
+        st.stepped = offset > 3600000000LL || offset < -3600000000LL;
         st.delayMs = (int32_t)(delay / 1000);
         st.lastSync = (uint32_t)tv.tv_sec;
         st.synced = true;
@@ -187,7 +190,8 @@ void toJson(JsonObject o) {
     o["server"] = st.server;
     o["source"] = st.source;
     o["stratum"] = st.stratum;
-    o["offsetMs"] = st.offsetMs;
+    if (st.stepped) o["stepped"] = true;
+    else o["offsetMs"] = st.offsetMs;
     o["delayMs"] = st.delayMs;
     o["lastSync"] = st.lastSync;
   }
