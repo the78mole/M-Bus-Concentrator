@@ -6,6 +6,7 @@
 #include <Update.h>
 #include <esp_ota_ops.h>
 #include <nvs.h>
+#include <lwip/sockets.h>
 
 #include "wifi_setup.h"
 
@@ -149,6 +150,8 @@ static void handleAuth() {
            (auth::publicRead() ? "true" : "false") + "}");
 }
 
+static uint32_t g_lastServed = 0;  // millis() of the last served request (dev diagnostics)
+
 // --- OTA: firmware upload into the inactive app slot, then reboot ------------------
 static String g_otaError, g_otaSha256;
 static bool g_otaDenied = false;
@@ -192,6 +195,18 @@ static void handleOtaDone() {
 
 void begin() {
   server.addMiddleware([](WebServer &s, Middleware::Callback next) { return auth::check(s) ? next() : true; });
+#ifndef RELEASE_BUILD
+  // Request log (dev builds): finds the last request before the web server went silent.
+  server.addMiddleware([](WebServer &s, Middleware::Callback next) {
+    uint32_t t0 = millis();
+    Serial.printf("web: > %s %s (heap %u)\n", s.method() == HTTP_GET ? "GET" : "POST", s.uri().c_str(),
+                  (unsigned)ESP.getFreeHeap());
+    bool r = next();
+    Serial.printf("web: < %s %lu ms\n", s.uri().c_str(), (unsigned long)(millis() - t0));
+    g_lastServed = millis();
+    return r;
+  });
+#endif
   server.on("/", HTTP_GET, [] { server.send(200, "text/html; charset=utf-8", INDEX_HTML); });
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
@@ -245,6 +260,25 @@ void begin() {
   server.begin();
 }
 
-void loop() { server.handleClient(); }
+#ifndef RELEASE_BUILD
+// Every 15 s without a served request: is lwIP out of sockets (accept() impossible)?
+static void idleProbe() {
+  static uint32_t lastProbe = 0;
+  if (millis() - g_lastServed < 15000 || millis() - lastProbe < 15000) return;
+  lastProbe = millis();
+  int fd = lwip_socket(AF_INET, SOCK_STREAM, 0);
+  int e = fd < 0 ? errno : 0;
+  if (fd >= 0) lwip_close(fd);
+  Serial.printf("web: idle %lus, heap %u, probe socket %d (errno %d)\n",
+                (unsigned long)((millis() - g_lastServed) / 1000), (unsigned)ESP.getFreeHeap(), fd, e);
+}
+#endif
+
+void loop() {
+  server.handleClient();
+#ifndef RELEASE_BUILD
+  idleProbe();
+#endif
+}
 
 }  // namespace web
