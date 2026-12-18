@@ -14,15 +14,17 @@ static volatile size_t g_done = 0, g_total = 0;
 static String g_url, g_error, g_state = "idle";  // idle, download, done, error
 
 static void task(void *) {
-  // TLS needs ~40 kB heap; the board has no PSRAM, so keep the M-Bus side quiet meanwhile.
+  // TLS needs ~40 kB heap (plain HTTP much less); the board has no PSRAM, so keep the M-Bus side quiet meanwhile.
   app::setPaused(true);
   delay(200);
   Serial.printf("ota: downloading %s (heap %u, max block %u)\n", g_url.c_str(), (unsigned)ESP.getFreeHeap(),
                 (unsigned)ESP.getMaxAllocHeap());
   {
-    NetworkClientSecure client;
-    client.setCACert(GITHUB_ROOT_CAS);
-    client.setTimeout(20);
+    NetworkClientSecure tls;
+    NetworkClient plain;
+    tls.setCACert(GITHUB_ROOT_CAS);
+    tls.setTimeout(20);
+    NetworkClient &client = g_url.startsWith("https://") ? (NetworkClient &)tls : plain;
     HTTPUpdate updater(20000);
     updater.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
     updater.rebootOnUpdate(false);
@@ -54,8 +56,8 @@ bool start(const String &url, String &err) {
     err = "update already running";
     return false;
   }
-  if (!url.startsWith(URL_PREFIX) || !url.endsWith(".bin")) {
-    err = "only .bin assets of this repository's releases are allowed";
+  if (!url.startsWith("https://") && !url.startsWith("http://")) {
+    err = "URL must start with http:// or https://";
     return false;
   }
   g_url = url;
