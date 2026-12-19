@@ -1,0 +1,3 @@
+(sym_lib_table
+  (lib (name "mbus-s3")(type "KiCad")(uri "${KIPRJMOD}/mbus-s3.kicad_sym")(options "")(descr "Project symbols"))
+)
