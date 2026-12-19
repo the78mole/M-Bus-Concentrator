@@ -162,6 +162,43 @@ for col, baud in enumerate((2400, 9600)):
 axs[0].legend(fontsize=7, loc='lower left')
 fig.tight_layout(); fig.savefig(IMG / 'sim-tx-80ul.png', dpi=110); plt.close(fig)
 
+# TX currents: what the stage has to deliver while it drives the cable
+def tx_current_case(n_ul, baud):
+    r, c, l, _ = CABLES['long']
+    src, tend = pwl(uart_bits(FRAME), baud)
+    body = f'''VM vm0 0 {VM}
+RVM vm0 vm 0.2
+CVM vm 0 56u
+VTX tx 0 {src}
+X1 vm tx busp busn ibus MASTER
+XC busp busn sp sn CABLE params: RLOOP={r} CTOT={c} LLOOP={l}
+XS sp sn stxd srx SLAVE params: IQ=1.5m IMOD=15m
+VST stxd 0 3.3
+XL sp sn LOAD params: I={max(n_ul - 1, 1e-6) * UL}
+.save v(busp,busn) v(sp,sn) @r.x1.rsh[i] @q.x1.q4[ic] @q.x1.q5[ic] @r.xs.rpa[i]'''
+    return spice(f'txi_{n_ul}ul_{baud}', body,
+                 ['v(busp,busn)', 'v(sp,sn)', '@r.x1.rsh[i]', '@q.x1.q4[ic]', '@q.x1.q5[ic]', '@r.xs.rpa[i]'],
+                 f'.tran 0.2u {tend:.6g} 0 {min(2e-6, 0.01 / baud):.3g}')[:7]
+
+
+fig, axs = plt.subplots(2, 2, figsize=(12, 6.5), sharex='col', gridspec_kw={'height_ratios': (1, 1.3)})
+for col, n in enumerate((1, 80)):
+    t, vbus, vsl, ish, ipnp, inpn, isl = tx_current_case(n, 9600)
+    ms = t * 1e3
+    axs[0, col].plot(ms, vbus, label='bus at master (J2)'); axs[0, col].plot(ms, vsl, label='bus at slave')
+    axs[0, col].set(ylabel='V', title=f'as built, {CABLES["long"][3]}, {n} UL, 9600 Bd')
+    a = axs[1, col]
+    a.plot(ms, ish * 1e3, color='C2', label='bus current (shunt R30)')
+    a.plot(ms, -ipnp * 1e3, color='C3', lw=.9, label='output PNP Q3 (pulls MBus- down)')
+    a.plot(ms, inpn * 1e3, color='C4', lw=.9, label='push-pull NPN Q4 (pulls MBus- up)')
+    a.plot(ms, np.abs(isl) * 1e3, color='C1', lw=.9, label='current into the far slave')
+    a.set(ylabel='mA', xlabel='ms')
+    for x in axs[:, col]: x.grid(alpha=.3)
+    results.append(f'| TX currents, {CABLES["long"][3]}, {n} UL, 9600 Bd | bus current {ish.min() * 1e3:.0f} to '
+                   f'{ish.max() * 1e3:.0f} mA, PNP peak {-ipnp.min() * 1e3:.0f} mA, NPN peak {inpn.max() * 1e3:.0f} mA |')
+axs[0, 0].legend(fontsize=7, loc='lower left'); axs[1, 0].legend(fontsize=7, loc='upper right')
+fig.tight_layout(); fig.savefig(IMG / 'sim-tx-current.png', dpi=110); plt.close(fig)
+
 for stage, cable, n, baud in [('MASTER_ORIG', c, n, b) for c in CABLES for n in (1, 20) for b in (2400, 9600)] + \
                              [('MASTER', c, n, b) for c in CABLES for n in (1, 20, 80) for b in (2400, 9600)]:
     tx_case(stage, cable, n, baud)
@@ -214,6 +251,35 @@ for col, baud in enumerate((2400, 9600)):
         if row == 1: a.set_xlabel('ms')
 axs[0, 0].legend(fontsize=7, loc='center left')
 fig.tight_layout(); fig.savefig(IMG / 'sim-rx.png', dpi=110); plt.close(fig)
+# RX currents: the slave's current step as the master sees it
+fig, axs = plt.subplots(2, 2, figsize=(12, 6.5), sharex='col')
+for col, n in enumerate((1, 80)):
+    r, c, l, _ = CABLES['long']
+    src, tend = pwl(uart_bits(FRAME), 9600)
+    body = f'''VM vm0 0 {VM}
+RVM vm0 vm 0.2
+CVM vm 0 56u
+VTX tx 0 3.3
+X1 vm tx busp busn ibus MASTER
+XC busp busn sp sn CABLE params: RLOOP={r} CTOT={c} LLOOP={l}
+XS sp sn stxd srx SLAVE params: IQ=1.5m IMOD=11m
+VST stxd 0 {src}
+XL sp sn LOAD params: I={max(n - 1, 1e-6) * UL}
+.save v(busp,busn) v(sp,sn) v(ibus) @r.x1.rsh[i] @r.xs.rpa[i]'''
+    t, vbus, vsl, ib, ish, isl = spice(f'rxi_{n}ul_9600', body,
+                                       ['v(busp,busn)', 'v(sp,sn)', 'v(ibus)', '@r.x1.rsh[i]', '@r.xs.rpa[i]'],
+                                       f'.tran 0.2u {tend:.6g} 0 1e-6')[:6]
+    ms = t * 1e3
+    axs[0, col].plot(ms, vbus, label='bus at master (J2)'); axs[0, col].plot(ms, vsl, label='bus at slave')
+    axs[0, col].set(ylabel='V', title=f'{CABLES["long"][3]}, {n} UL, 9600 Bd, 11 mA answer')
+    a = axs[1, col]
+    a.plot(ms, ish * 1e3, color='C2', label='bus current at master (shunt R30)')
+    a.plot(ms, ib / V_PER_A * 1e3, color='k', lw=.8, ls='--', label='INA168 reading (V / 3.4 mV/mA)')
+    a.plot(ms, np.abs(isl) * 1e3, color='C1', lw=.9, label='current of the answering slave')
+    a.set(ylabel='mA', xlabel='ms')
+    for x in axs[:, col]: x.grid(alpha=.3)
+axs[0, 0].legend(fontsize=7, loc='lower left'); axs[1, 0].legend(fontsize=7, loc='center right')
+fig.tight_layout(); fig.savefig(IMG / 'sim-rx-current.png', dpi=110); plt.close(fig)
 for cable in CABLES:
     for n in (1, 20, 80):
         for imod in (11e-3, 20e-3):
@@ -247,6 +313,43 @@ ax[1].set(xscale='log', xlabel='load resistance across J2 (Ω)', ylabel='W', tit
 for a in ax: a.grid(alpha=.3, which='both'); a.legend(fontsize=7)
 fig.tight_layout(); fig.savefig(IMG / 'sim-short.png', dpi=110); plt.close(fig)
 
+
+# short circuit in time: the bus is shorted while the master transmits, the firmware has to react
+src, tend = pwl(uart_bits([0x00] * 8, idle=4), 2400)
+body = f'''VM vm0 0 {VM}
+BLIM vm0 vm I = {ILIM}*tanh(V(vm0,vm)/0.05)
+CVM vm 0 56u
+VTX tx 0 {src}
+X1 vm tx busp busn ibus MASTER
+RN busp busn 22k
+VSH sw 0 PULSE(0 1 5m 1u 1u 1 2)
+SSH busp busn sw 0 SWSHORT
+.model SWSHORT SW(VT=0.5 VH=0.1 RON=0.1 ROFF=10Meg)
+.save v(tx) v(busp,busn) v(vm) v(busn) v(ibus) @r.x1.rsh[i] @q.x1.q4[ic]'''
+t, vtx, vbus, vmb, vn, ib, ish, ic = spice('short_tran', body,
+                                           ['v(tx)', 'v(busp,busn)', 'v(vm)', 'v(busn)', 'v(ibus)', '@r.x1.rsh[i]', '@q.x1.q4[ic]'],
+                                           f'.tran 2u {tend:.6g} 0 5u')[:8]
+p = vn * -ic
+ms = t * 1e3
+fig, axs = plt.subplots(3, 1, figsize=(10, 7.5), sharex=True)
+axs[0].plot(ms, vmb, color='C0', label='V_MBUS (boost output, behind eFuse)')
+axs[0].plot(ms, vbus, color='C1', label='bus at J2')
+axs[0].plot(ms, vtx * 3, color='k', lw=.8, alpha=.5, label='TX (IO21), scaled')
+axs[0].axvline(5, color='grey', ls=':'); axs[0].set(ylabel='V', title='Bus shorted (0.1 Ω) at 5 ms while the master sends 0x00 bytes, 2400 Bd')
+axs[1].plot(ms, ish * 1e3, color='C2', label='bus current (shunt R30)')
+axs[1].plot(ms, ib / V_PER_A * 1e3, color='k', lw=.8, ls='--', label='INA168 reading')
+axs[1].axhline(ILIM * 1e3, color='C3', ls=':', lw=.8, label=f'eFuse limit {ILIM} A')
+axs[1].set(ylabel='mA')
+axs[2].plot(ms, p, color='C3', label='output PNP Q3 (MJD45H11)')
+axs[2].plot(ms, ish ** 2 * 0.5, color='C2', lw=.9, label='shunt R30 0.5 Ω')
+axs[2].set(ylabel='W', xlabel='ms')
+for a in axs: a.grid(alpha=.3); a.legend(fontsize=7, loc='upper right')
+fig.tight_layout(); fig.savefig(IMG / 'sim-short-tran.png', dpi=110); plt.close(fig)
+on, plateau = (t > 5e-3) & (t < 5.5e-3), (t > 7e-3) & (vtx < 1.65)
+pulse = np.trapezoid(p[on], t[on])
+results.append(f'| Short at 5 ms while sending 0x00 at 2400 Bd, eFuse {ILIM} A | discharge of the 56 µF boost output: '
+               f'peak {ish.max():.1f} A, output PNP peak {p.max():.0f} W / {pulse * 1e3:.0f} mJ; then {np.median(ish[plateau]):.2f} A, '
+               f'output PNP {np.median(p[plateau]):.1f} W in space bits, mean {p[t > 7e-3].mean():.1f} W |')
 
 # ----------------------------------------------------------------- 5. threshold PWM settling
 body = 'VPWM pwm 0 PULSE(0 3.3 0 20n 20n 7.5u 50u)\nRT pwm thr 10k\nCT thr 0 1u'

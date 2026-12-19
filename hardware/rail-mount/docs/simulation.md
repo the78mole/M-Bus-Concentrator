@@ -103,6 +103,20 @@ the 12 V minimum.
 the 42 V M-Bus maximum. The lossless lumped cable model is pessimistic; check this on the first board. If needed, a
 few ohms in series with J2.2 or an RC snubber across the bus damp it.
 
+**Currents while transmitting** (as built, 350 m cable, 9600 Bd):
+
+![TX currents](img/sim-tx-current.png)
+
+| Load | Static bus current | Peak at space → mark | Peak at mark → space |
+|---|---|---|---|
+| 1 UL | 1.5 mA | 755 mA through the output PNP Q3 | 176 mA through the push-pull NPN Q4, −278 mA back through the shunt |
+| 80 UL | 120 mA | 882 mA through Q3 | 144 mA through Q4, −169 mA back through the shunt |
+
+The edges recharge the 180 nF of the cable by 13 V within a few microseconds. Q3 (MJD45H11, 8 A continuous) and
+Q4 (BCX56, 1 A continuous / 1.5 A peak) carry these pulses easily. The negative current flows back into the 56 µF of
+the boost output. The INA168 only measures one direction, so its output stays at 0 V then; that is harmless, because
+the master does not listen while it transmits. The far slave draws a constant current, it only sees the voltage.
+
 ## 3. Receiver: slave → master
 
 ![RX](img/sim-rx.png)
@@ -121,6 +135,16 @@ The step at the comparator is small (18.7 mV margin on each side), so the compar
 be calibrated in firmware, see [analog-design.md](analog-design.md#m-bus-receiver-slaves--master).
 The 400 kHz boost ripple is common mode for the shunt and does not disturb the receiver.
 
+**Currents during the answer** (350 m cable, 9600 Bd, 11 mA step):
+
+![RX currents](img/sim-rx-current.png)
+
+The bus current at the master follows the slave's current step with a short ringing of the cable (a few µs, up to
+about ±4 mA); the INA168 reading stays within 0.5 mA of the true current. With 80 UL the 11 mA step sits on 120 mA of
+idle current; the comparator threshold follows the idle current, so the step is detected just as well as with one
+slave. The bus voltage changes by only 0.07 V at the master and 0.13 V at the far slave, so the answer is visible
+only in the current.
+
 ## 4. Overload and short circuit
 
 ![Short](img/sim-short.png)
@@ -137,6 +161,23 @@ firmware (switch off within about 20 ms), see the firmware requirements in
 [analog-design.md](analog-design.md#overload-and-short-circuit-firmware-protection).
 A hardware current limiter (pass PNP at the shunt) was simulated as an alternative and dropped (decision 2026-12-19):
 it limits the current but starves the bus during the edges on long cables and still needs the firmware switch-off.
+
+**Short circuit in time:** the bus is shorted with 0.1 Ω at 5 ms while the master sends 0x00 bytes at 2400 Bd:
+
+![Short in time](img/sim-short-tran.png)
+
+* At the moment of the short the 56 µF of the boost output discharge through the shunt, the PTC and the output PNP:
+  **15.7 A peak** for some 10 µs, 349 W peak and 29 mJ in the PNP. The same happens on a smaller scale (12.7 A) at
+  every space → mark edge, because V_MBUS recovers to about 15 V during the space bits.
+* After that the eFuse limits the current to 1.32 A. The output PNP dissipates 18 W in space bits and about 1 W in
+  mark bits (mean 14.5 W while transmitting 0x00), as in the DC sweep above.
+* The INA168 reading clamps at about 1 A, far above any normal bus current, so it is a clear short indication for
+  the firmware.
+
+The 15.7 A pulse is close to the MJD45H11's peak collector current rating (16 A). The simulation is pessimistic (no
+ESR of the output capacitors, no wiring inductance, ideal short), but this should be checked on the first board.
+A 2 Ω resistor in series with the bus (which would also damp the overshoot, see section 2) would about halve the
+pulse, at the cost of 0.24 V more drop at 120 mA.
 
 ## 5. Comparator threshold (PWM on IO40)
 
