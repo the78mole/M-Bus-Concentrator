@@ -11,7 +11,7 @@
 namespace live {
 namespace {
 constexpr uint32_t LOG_MS = 250;        // batch log lines
-constexpr uint32_t STATUS_MS = 2000;    // status heartbeat (uptime, next poll, heap)
+constexpr uint32_t STATUS_MS = 10000;   // status heartbeat; changes are pushed at once, the UI counts clocks down locally
 constexpr uint32_t TICKET_MS = 30000;   // a ticket must be used within 30 s
 constexpr size_t TICKETS = 4;
 

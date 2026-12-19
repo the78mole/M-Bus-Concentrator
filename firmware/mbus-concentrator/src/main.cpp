@@ -19,8 +19,8 @@
 void setup() {
   Serial.begin(115200);
   delay(200);
+  ntpclient::begin();  // sets TZ first: the RTC keeps the time across a soft reset (OTA)
   dlog::printf("\nM-Bus concentrator %s\n", FW_VERSION);
-  ntpclient::begin();
   app::begin();
   auth::begin();
   wifisetup::begin(ENV_HOSTNAME);

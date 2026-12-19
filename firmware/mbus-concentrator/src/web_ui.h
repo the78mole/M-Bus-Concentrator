@@ -128,7 +128,7 @@ a{color:var(--acc)}details{margin-top:.6rem}summary{cursor:pointer;color:var(--m
 <pre id="logOut" class="term"></pre><p class="mut" style="font-size:.85rem;margin-bottom:0" data-t="logHint"></p></section></div>
 </main>
 <script>
-const $=id=>document.getElementById(id);let cfg={interval:900,meters:[]},status={},lastSeq=-1,readingsList=[];
+const $=id=>document.getElementById(id);let cfg={interval:900,meters:[]},status={},statusAt=0,lastSeq=-1,readingsList=[];
 // ---- i18n: browser language if available, else English; choice kept in localStorage
 const L={
 de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht',tabBus:'Bus-Teilnehmer',tabSettings:'Einstellungen',
@@ -252,7 +252,7 @@ addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 
 // ---- status / overview
 async function loadStatus(){try{await applyStatus(await api('status'))}catch(e){$('sBus').textContent=t('noConn');$('sBus').className='err'}}
-async function applyStatus(st){status=st;
+async function applyStatus(st){status=st;statusAt=Date.now();
  $('sBus').textContent=status.overload?t('overload'):(status.scanning?t('scanRunning'):status.polling?t('pollRunning'):'ok');$('sBus').className=status.overload?'err':'';
  $('sNext').textContent=status.polling?t('running'):dur(status.nextPoll);$('iVer').textContent=status.version;$('iUp').textContent=dur(status.uptime);
  $('iTime').textContent=status.time?new Date(status.time*1000).toLocaleString(loc()):t('notSynced');
@@ -464,7 +464,12 @@ applyI18n();
 
 showTab(location.hash.slice(1)||'overview');
 loadStatus().then(loadInfo).then(loadAps).then(loadReleases);loadCfg();pollScan();
-setInterval(()=>{if(!document.hidden&&liveState!='open')loadStatus()},3000);  // fallback while the live channel is downsetInterval(loadInfo,30000);
+setInterval(()=>{if(!document.hidden&&liveState!='open')loadStatus()},3000);  // fallback while the live channel is down
+// The live channel pushes status only on changes and every 10 s: count the clocks down locally in between.
+setInterval(()=>{if(!statusAt||document.hidden)return;const e=Math.floor((Date.now()-statusAt)/1000);
+ if(!status.polling)$('sNext').textContent=dur(Math.max(0,status.nextPoll-e));$('iUp').textContent=dur(status.uptime+e);
+ if(status.time)$('iTime').textContent=new Date((status.time+e)*1000).toLocaleString(loc())},1000);
+setInterval(loadInfo,30000);
 setInterval(()=>{if(!document.hidden&&readingsList.length)renderMeters()},30000);
 // ---- log terminal: the device keeps a small ring buffer, the browser collects the lines
 const LOG_MAX=3000;let logLines=[],logNext=0,logPaused=false,logBusy=false;
