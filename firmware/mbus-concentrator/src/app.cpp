@@ -393,16 +393,26 @@ size_t meterCount() {
   return n;
 }
 
-bool lastRaw(size_t i, std::vector<uint8_t> &raw, time_t &atEpoch, uint32_t &seq) {
+bool lastRaw(size_t i, std::vector<uint8_t> &raw, time_t &atEpoch, uint32_t &seq, String *name) {
   lock();
   bool ok = i < g_readings.size() && g_readings[i].valid && g_readings[i].ok;
   if (ok) {
     raw = g_readings[i].telegram.raw;
     atEpoch = g_readings[i].atEpoch;
     seq = g_readings[i].seq;
+    if (name) *name = i < g_cfg.meters.size() ? g_cfg.meters[i].name : String();
   }
   unlock();
   return ok;
+}
+
+uint32_t lastSeq(size_t i, String *name) {
+  lock();
+  bool ok = i < g_readings.size() && g_readings[i].valid && g_readings[i].ok;
+  uint32_t seq = ok ? g_readings[i].seq : 0;
+  if (ok && name) *name = i < g_cfg.meters.size() ? g_cfg.meters[i].name : String();
+  unlock();
+  return seq;
 }
 
 bool readingJson(size_t i, JsonDocument &doc) {

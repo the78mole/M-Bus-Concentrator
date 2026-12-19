@@ -123,6 +123,36 @@ void test_ha_entities_landis_gyr() {
       mbus::ha::valueTemplate(es[2]).c_str());
 }
 
+// Synthetic long frame with the less common unit codings: 1 GJ (VIF FB 09), m^3/min,
+// J/h. Header: ID 12345678, manufacturer bytes 0x2C2D, heat.
+static std::vector<uint8_t> unitFrame() {
+  std::vector<uint8_t> ud = {0x08, 0x01, 0x72, 0x78, 0x56, 0x34, 0x12, 0x2D, 0x2C, 0x01, 0x04, 0x05, 0x00, 0x00, 0x00,
+                             0x0C, 0xFB, 0x09, 0x34, 0x12, 0x00, 0x00,   // 1234 GJ
+                             0x0B, 0x41, 0x50, 0x02, 0x00,               // 250 * 1e-6 m^3/min
+                             0x0B, 0x33, 0x00, 0x60, 0x03};              // 36000 * 1e3 J/h
+  std::vector<uint8_t> f = {0x68, (uint8_t)ud.size(), (uint8_t)ud.size(), 0x68};
+  uint8_t cs = 0;
+  for (uint8_t b : ud) cs += b;
+  f.insert(f.end(), ud.begin(), ud.end());
+  f.push_back(cs);
+  f.push_back(0x16);
+  return f;
+}
+
+void test_ha_entities_other_units() {
+  std::vector<uint8_t> raw = unitFrame();
+  std::vector<mbus::ha::Entity> es;
+  std::string err;
+  TEST_ASSERT_TRUE_MESSAGE(mbus::ha::entities(raw.data(), raw.size(), es, err), err.c_str());
+  TEST_ASSERT_EQUAL(3, es.size());
+  TEST_ASSERT_EQUAL_STRING("energy_gj", es[0].key.c_str());
+  TEST_ASSERT_TRUE(fabs(es[0].factor - 1) < 1e-12);         // GJ
+  TEST_ASSERT_EQUAL_STRING("flow", es[1].key.c_str());
+  TEST_ASSERT_TRUE(fabs(es[1].factor - 6e-5) < 1e-15);      // 1e-6 m^3/min -> m^3/h
+  TEST_ASSERT_EQUAL_STRING("power", es[2].key.c_str());
+  TEST_ASSERT_TRUE(fabs(es[2].factor - 1 / 3.6e3) < 1e-12);  // kJ/h -> kW
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -134,5 +164,6 @@ int main() {
   RUN_TEST(test_prefix_and_medium);
   RUN_TEST(test_bad_frame_is_rejected);
   RUN_TEST(test_ha_entities_landis_gyr);
+  RUN_TEST(test_ha_entities_other_units);
   return UNITY_END();
 }

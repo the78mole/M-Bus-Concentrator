@@ -229,12 +229,24 @@ bool discoverConcentrator(const Settings &s) {
   return publishText(s.discoveryPrefix + "/binary_sensor/" + id + "/status/config", out, true);
 }
 
+// What a meter announces: its secondary address, name and value keys. A change in any
+// of them sends the configs again.
+String discoverySig(const std::vector<uint8_t> &raw, const String &meterName,
+                    const std::vector<mbus::ha::Entity> &es) {
+  String sig = secondaryOf(raw) + "|" + meterName;
+  for (const auto &e : es) sig += String("|") + e.key.c_str();
+  return sig;
+}
+
+String meterConfigTopic(const Settings &s, const String &sec, const mbus::ha::Entity &e) {
+  return s.discoveryPrefix + "/sensor/mbus_" + sec + "/" + e.key.c_str() + "/config";
+}
+
 // One HA device per meter, one sensor per current value. Retained, so HA has them
 // after its own restart; the readings themselves only need to arrive afterwards.
-bool discoverMeter(const Settings &s, const std::vector<uint8_t> &raw, const String &meterName) {
-  std::vector<mbus::ha::Entity> es;
+bool discoverMeter(const Settings &s, const std::vector<uint8_t> &raw, const String &meterName,
+                   const std::vector<mbus::ha::Entity> &es) {
   std::string err;
-  if (!mbus::ha::entities(raw.data(), raw.size(), es, err)) return false;
   mbus::libmbus::Header h;
   mbus::libmbus::parse(raw.data(), raw.size(), h, [](const mbus::libmbus::Record &) {}, err);
   String sec = secondaryOf(raw), dev = "mbus_" + sec;
@@ -259,10 +271,29 @@ bool discoverMeter(const Settings &s, const std::vector<uint8_t> &raw, const Str
     addOrigin(d);
     String out;
     serializeJson(d, out);
-    ok &= publishText(s.discoveryPrefix + "/sensor/" + dev + "/" + e.key.c_str() + "/config", out, true);
+    ok &= publishText(meterConfigTopic(s, sec, e), out, true);
   }
-  dlog::printf("mqtt: discovery for %s (%s): %u sensors\n", meterName.c_str(), sec.c_str(), (unsigned)es.size());
+  dlog::printf("mqtt: discovery for %s (%s): %u sensors%s\n", meterName.c_str(), sec.c_str(), (unsigned)es.size(),
+               ok ? "" : ", publish failed");
   return ok;
+}
+
+// Discovery switched off, or prefix/client id changed: empty retained configs make HA
+// drop the entities announced under the old settings (for the meters known now).
+void undiscover(const Settings &old) {
+  publishText(old.discoveryPrefix + "/binary_sensor/" + concentratorId(old) + "/status/config", "", true);
+  size_t n = std::min(app::meterCount(), MAX_METERS);
+  for (size_t i = 0; i < n; i++) {
+    std::vector<uint8_t> raw;
+    time_t at;
+    uint32_t seq;
+    std::vector<mbus::ha::Entity> es;
+    std::string err;
+    if (!app::lastRaw(i, raw, at, seq) || !mbus::ha::entities(raw.data(), raw.size(), es, err)) continue;
+    String sec = secondaryOf(raw);
+    for (const auto &e : es) publishText(meterConfigTopic(old, sec, e), "", true);
+  }
+  dlog::println("mqtt: discovery configs removed");
 }
 
 void onMessage(char *topic, byte *, unsigned int) {
@@ -273,16 +304,21 @@ void task(void *) {
   uint32_t version = 0, connectedVersion = UINT32_MAX;
   uint32_t retryMs = RETRY_MIN_MS, nextTry = 0;
   uint32_t sentSeq[MAX_METERS] = {};
-  String discovered[MAX_METERS];  // "<secondary>|<name>" announced since the last connect
+  String discovered[MAX_METERS];  // discoverySig() announced since the last connect, "" = pending
+  String discName[MAX_METERS];    // meter name at the last discovery check
+  bool concDiscovered = false;
+  uint32_t discRetryAt = 0;       // failed or empty discoveries are retried every 30 s
   g_client.setCallback(onMessage);
   g_client.setSocketTimeout(5);
   g_client.setKeepAlive(60);
   g_client.setBufferSize(512);  // only for subscriptions and small publishes; meters are streamed
-  Settings s;
+  Settings s, conn;  // conn: the settings of the current connection
   String willTopic, host;
   for (;;) {
     s = copySettings(version);
     if (version != connectedVersion && g_client.connected()) {
+      if (conn.discovery && (!s.discovery || s.discoveryPrefix != conn.discoveryPrefix || s.clientId != conn.clientId))
+        undiscover(conn);
       g_client.publish(willTopic.c_str(), "offline", true);
       g_client.disconnect();
       dlog::println("mqtt: settings changed, reconnecting");
@@ -321,8 +357,10 @@ void task(void *) {
       g_connected = true;
       g_client.publish(willTopic.c_str(), "online", true);
       g_client.subscribe((s.clientId + "/cmd/poll").c_str());
+      conn = s;
       for (auto &d : discovered) d = "";
-      if (s.discovery) discoverConcentrator(s);
+      concDiscovered = false;
+      discRetryAt = millis();
       dlog::printf("mqtt: connected to %s:%u as %s\n", host.c_str(), s.port, s.clientId.c_str());
     }
     g_client.loop();
@@ -332,21 +370,34 @@ void task(void *) {
       dlog::println("mqtt: poll requested");
       app::requestPoll();
     }
+    bool retryDue = s.discovery && (int32_t)(millis() - discRetryAt) >= 0;
+    if (retryDue) discRetryAt = millis() + 30000;
+    if (retryDue && !concDiscovered && g_client.connected()) concDiscovered = discoverConcentrator(s);
     size_t n = std::min(app::meterCount(), MAX_METERS);
     for (size_t i = 0; i < n && g_client.connected(); i++) {
+      String name;
+      uint32_t seq = app::lastSeq(i, &name);
+      if (!seq) continue;
+      bool fresh = seq != sentSeq[i];
+      // a new reading or a renamed meter is checked now, a pending discovery on retry
+      bool discDue = s.discovery && (fresh || name != discName[i] || (discovered[i].isEmpty() && retryDue));
+      if (!fresh && !discDue) continue;
       std::vector<uint8_t> raw;
       time_t at = 0;
-      uint32_t seq = 0;
-      if (!app::lastRaw(i, raw, at, seq) || seq == sentSeq[i]) continue;
-      sentSeq[i] = seq;  // a failed publish is not repeated: the next read follows anyway
-      if (s.discovery) {
-        app::lock();
-        String name = i < app::cfg().meters.size() ? app::cfg().meters[i].name : String("Meter");
-        app::unlock();
-        String sig = secondaryOf(raw) + "|" + name;
-        if (discovered[i] != sig && discoverMeter(s, raw, name)) discovered[i] = sig;
+      if (!app::lastRaw(i, raw, at, seq, &name)) continue;  // frames and name from one snapshot
+      if (discDue) {
+        discName[i] = name;
+        std::vector<mbus::ha::Entity> es;
+        std::string err;
+        if (mbus::ha::entities(raw.data(), raw.size(), es, err) && !es.empty()) {
+          String sig = discoverySig(raw, name, es);
+          if (sig != discovered[i]) discovered[i] = discoverMeter(s, raw, name, es) ? sig : String();
+        }
       }
-      publishMeter(s, raw, at);
+      if (fresh) {
+        sentSeq[i] = seq;  // a failed publish is not repeated: the next read follows anyway
+        publishMeter(s, raw, at);
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(100));
   }
@@ -405,6 +456,8 @@ bool update(JsonObjectConst in, String &err) {
   s.clientId.trim();
   s.baseTopic.trim();
   s.discoveryPrefix.trim();
+  while (s.discoveryPrefix.endsWith("/")) s.discoveryPrefix.remove(s.discoveryPrefix.length() - 1);
+  while (s.discoveryPrefix.startsWith("/")) s.discoveryPrefix.remove(0, 1);
   if (s.discoveryPrefix.isEmpty()) s.discoveryPrefix = "homeassistant";
   if (s.discoveryPrefix.indexOf('#') >= 0 || s.discoveryPrefix.indexOf('+') >= 0) {
     err = "invalid discovery prefix";

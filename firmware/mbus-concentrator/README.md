@@ -302,7 +302,11 @@ picked from the instantaneous, storage-0, untariffed records of the telegram:
 topic itself; a value template picks the record by its unit text and applies the
 scale (e.g. `* 0.1` for `1e-1 deg C`), so the payload stays unchanged for existing
 libmbus consumers. Configs are sent once per connection, and again when a meter's
-name changes. `lib/mbus_proto/src/ha_entities.cpp` holds the mapping table.
+name or its set of values changes; a failed announcement is retried every 30 s.
+Switching discovery off, or changing its prefix or the client id, publishes empty
+configs for the concentrator and the meters known at that moment, so HA removes them.
+A meter deleted from the configuration keeps its HA device until you delete it in HA.
+`lib/mbus_proto/src/ha_entities.cpp` holds the mapping table.
 
 ## LED
 
