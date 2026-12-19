@@ -1,7 +1,8 @@
 name: PR firmware
 
 # Every push to a pull request from this repository builds the release firmware and
-# publishes it as pre-release "pr-<number>" (tag moves with each push), so the device
+# publishes it as pre-release "pr-<number>" (tag moves with each push) named and versioned
+# "pr-<number>-<commits in the PR>" (e.g. pr-10-3), so the device
 # can install it from Einstellungen -> Firmware-Update ("Testversionen anzeigen") or
 # from the fixed URL .../releases/download/pr-<number>/mbus-concentrator-pr-<number>.bin.
 # Afterwards pages.yml (workflow_run, from the default branch) redeploys GitHub Pages,
@@ -28,10 +29,14 @@ jobs:
         working-directory: firmware/mbus-concentrator
     env:
       TAG: pr-${{ github.event.pull_request.number }}
+      # build name pr-<number>-<commits in the PR>: counts up with every commit pushed to the PR
+      BUILD: pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.commits }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.15"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -41,15 +46,15 @@ jobs:
       - run: pip install "platformio>=6.2.0"
       - name: Build
         run: |
-          export FW_VERSION="$TAG-$(echo "${{ github.event.pull_request.head.sha }}" | cut -c1-7)"
+          export FW_VERSION="$BUILD"
           pio run -e release
           cp .pio/build/release/firmware.bin "$RUNNER_TEMP/mbus-concentrator-$TAG.bin"
       - name: Publish pre-release
         run: |
           gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
           gh release create "$TAG" "$RUNNER_TEMP/mbus-concentrator-$TAG.bin" --prerelease \
-            --target "${{ github.event.pull_request.head.sha }}" --title "PR #${{ github.event.pull_request.number }} (test build)" \
-            --notes "Test build of ${{ github.event.pull_request.html_url }} at ${{ github.event.pull_request.head.sha }}. Removed when the pull request is closed."
+            --target "$HEAD_SHA" --title "$BUILD" \
+            --notes "Test build $BUILD of $PR_URL at $HEAD_SHA. Removed when the pull request is closed."
 
   cleanup:
     if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository

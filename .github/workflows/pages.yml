@@ -47,7 +47,7 @@ jobs:
           printf '<!doctype html><meta charset="utf-8"><title>M-Bus concentrator firmware</title><h1>Firmware images</h1><p>For the update in the device web UI.</p><ul>\n' > site/index.html
           for f in site/fw/*.bin; do [ -e "$f" ] && n=$(basename "$f") && printf '<li><a href="fw/%s">%s</a></li>\n' "$n" "$n" >> site/index.html; done
           echo '</ul>' >> site/index.html
-      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: site
 

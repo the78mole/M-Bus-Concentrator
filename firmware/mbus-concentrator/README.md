@@ -169,7 +169,9 @@ into `config` automatically. After that, updates go over the network:
   takes a few minutes to appear on Pages.
 * Test builds: every pull request from this repository is published as
   pre-release `pr-<number>` (`.github/workflows/pr-firmware.yml`, removed when
-  the PR closes, also from Pages); tick "Testversionen anzeigen" to list it.
+  the PR closes, also from Pages); tick "Testversionen anzeigen" to list it. The
+  build is named and versioned `pr-<number>-<commits in the PR>` (e.g. `pr-10-3`),
+  so each push to the PR shows up as a new number.
 * Any URL, with an optional SHA-256: `http://…` (e.g. `python -m http.server` in
   `.pio/build/dev` on the LAN) is downloaded by the device itself (polling pauses
   meanwhile); `https://…` is downloaded by the browser, so that server must send

@@ -371,15 +371,15 @@ $('bOta').onclick=()=>{const f=$('otaFile').files[0];if(!f){$('otaMsg').textCont
 const REPO='the78mole/M-Bus-Concentrator',PAGES='https://the78mole.github.io/M-Bus-Concentrator/fw/';let releases=[],ghLoaded=false;
 async function loadReleases(){$('ghMsg').textContent=t('ghLoading');
  try{const r=await fetch('https://api.github.com/repos/'+REPO+'/releases?per_page=50');if(!r.ok)throw new Error(r.status);
-  releases=(await r.json()).filter(x=>!x.draft).map(x=>({tag:x.tag_name,date:x.published_at||x.created_at,pre:x.prerelease,notes:x.html_url,
+  releases=(await r.json()).filter(x=>!x.draft).map(x=>({tag:x.tag_name,label:x.prerelease&&x.name||x.tag_name,date:x.published_at||x.created_at,pre:x.prerelease,notes:x.html_url,
    asset:(x.assets||[]).find(a=>/\.bin$/.test(a.name)&&!/factory/.test(a.name))})).filter(x=>x.asset).sort((a,b)=>b.date.localeCompare(a.date));
   ghLoaded=true;renderReleases()}catch(e){releases=[];$('ghRel').innerHTML='';$('bGh').disabled=true;$('ghMsg').textContent=t('ghOffline',e.message)}}
 const shownReleases=()=>$('ghPre').checked?releases:releases.filter(x=>!x.pre);
 function renderReleases(){if(!ghLoaded)return;const list=shownReleases();
  if(!list.length){$('ghRel').innerHTML='';$('bGh').disabled=true;$('ghMsg').textContent=t('ghNone');ghNotes();return}
  const latest=releases.find(x=>!x.pre)||list[0],cur=String(status.version||'').replace(/^v/,'');
- $('ghRel').innerHTML=list.map((x,i)=>{const tags=[x==latest?t('ghLatest'):'',x.pre?t('ghPre'):'',x.tag.replace(/^v/,'')==cur?t('ghInstalled'):''].filter(Boolean);
-  return '<option value="'+i+'"'+(x==latest?' selected':'')+'>'+esc(x.tag)+' · '+new Date(x.date).toLocaleDateString(loc())+(tags.length?' ('+tags.join(', ')+')':'')+'</option>'}).join('');
+ $('ghRel').innerHTML=list.map((x,i)=>{const tags=[x==latest?t('ghLatest'):'',x.pre?t('ghPre'):'',x.label.replace(/^v/,'')==cur?t('ghInstalled'):''].filter(Boolean);
+  return '<option value="'+i+'"'+(x==latest?' selected':'')+'>'+esc(x.label)+' · '+new Date(x.date).toLocaleDateString(loc())+(tags.length?' ('+tags.join(', ')+')':'')+'</option>'}).join('');
  $('bGh').disabled=false;$('ghMsg').textContent='';ghNotes()}
 const selRelease=()=>shownReleases()[$('ghRel').value];
 function ghNotes(){const x=selRelease();$('ghNotes').href=x?x.notes:'#';$('ghNotes').style.visibility=x?'':'hidden'}
@@ -394,7 +394,7 @@ async function ghInstall(url,sha,label,q){if(!confirm(t(q,label)))return;setOtaB
  let blob;try{blob=await fetchFw(url)}catch(e){$('ghMsg').textContent=t('ghFetchErr',e.message);setOtaBusy(false);return}
  uploadFw(blob,url.split('?')[0].split('/').pop()||'firmware.bin',sha,'ghProg','ghMsg')}
 $('bGh').onclick=()=>{const x=selRelease();if(!x)return;const sha=x.asset.digest||'';
- ghInstall(PAGES+x.asset.name+(sha?'?'+sha.slice(-12):''),sha,x.tag,'ghConfirm')};
+ ghInstall(PAGES+x.asset.name+(sha?'?'+sha.slice(-12):''),sha,x.label,'ghConfirm')};
 // plain http:// (LAN server): the device downloads it itself
 async function urlInstall(url,sha256){if(!confirm(t('ghUrlConfirm',url)))return;
  try{await post('ota/url',{url,sha256});setOtaBusy(true);$('ghMsg').textContent=t('ghStarting');pollUrl()}catch(e){$('ghMsg').textContent=t('error',e.message)}}
