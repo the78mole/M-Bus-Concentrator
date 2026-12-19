@@ -66,6 +66,8 @@ GPIO12–14 are adjacent on EXT1, so the three signal wires stay together.
 
 KiCad 7 project in [`kicad-s3/`](kicad-s3/), schematic plot in
 [`kicad-s3/m-bus-concentrator-s3.pdf`](kicad-s3/m-bus-concentrator-s3.pdf).
+Design notes: [analog design](kicad-s3/docs/analog-design.md) and [simulation of master and slave](kicad-s3/docs/simulation.md)
+(ngspice, sources in [`kicad-s3/simulation/`](kicad-s3/simulation/)).
 The PCB file contains the board outline, the mounting holes and all footprints with their nets,
 roughly placed by function. It is not routed yet.
 
@@ -76,6 +78,7 @@ roughly placed by function. It is not routed yet.
   it is screwed onto the two domes of the lower shell (PT 3 mm screws) at (+26.7, +16.95) and (−26.7, −16.95)
   relative to the enclosure centre.
 * All connectors are on one short end face (+X): USB-C (z = −14), M-Bus (z = +12) and two side-looking LEDs.
+  M-Bus connector: WAGO 734-162 header (3.5 mm, angled THT) with the WAGO 2734-102 push-in plug.
   The upper shell needs cut-outs there.
 * The ESP32-S3 antenna points to the opposite, closed end (−X), with a copper keep-out on all layers.
 * Free height above the PCB is about 19 mm (17 mm under the front window).
@@ -86,26 +89,26 @@ roughly placed by function. It is not routed yet.
 flowchart LR
   J1[USB-C J1] --> PD[STUSB4500 PD sink] --> Q1[AO3401A switch] --> VSYS[VSYS 5-20 V]
   VSYS --> BUCK[TPS62933 buck] --> V33[3V3 for ESP32-S3]
-  VSYS --> EF[TPS2660 eFuse, IMON, SHDN] --> BOOST[TPS55340 boost 34 V] --> MB[M-Bus master] --> J2[M-Bus J2]
+  VSYS --> EF[TPS2660 eFuse 1.32 A, IMON, SHDN] --> BOOST[TPS55340 boost 34 V] --> MB[M-Bus master] --> J2[M-Bus J2]
+  MB --> ADC[MCP3428 I2C ADC]
 ```
 
-* The eFuse sits before the boost converter and switches only the M-Bus branch. Current limit 0.6 A (R_ILIM 20k),
-  UVLO 4.3 V, OVP 21.9 V, auto-retry. IMON (30k1) goes to an ADC.
-* M-Bus master after the Uni Paderborn mini-master: BC817 + BCP53 emitter follower in the MBus− leg,
-  10 Ω shunt in MBus+ measured by an INA168 (33 mV/mA), PTC 50 mA, SMBJ36CA on both lines.
-  The receiver is a TLV7031 comparator with a PWM-controlled threshold (RC from IO40).
+* The eFuse sits before the boost converter and switches only the M-Bus branch. Current limit 1.32 A (R_ILIM 9k09),
+  enough for at least 80 slaves also on 5 V USB (source must offer 1.5 A). UVLO 4.3 V, OVP 21.9 V, auto-retry.
+* M-Bus master after the Uni Paderborn mini-master, improved after simulation: complementary emitter follower
+  (MJD45H11 + BCX56) in the MBus− leg with a 13 V zener reference, 0.5 Ω shunt in MBus+ measured by an INA168
+  (3.4 mV/mA), PTC 1.5 A, SMBJ36CA on both lines. The receiver is a TLV7031 comparator with a PWM-controlled
+  threshold (RC from IO40). Details in [analog-design.md](kicad-s3/docs/analog-design.md).
+* All analog measurements go through an MCP3428 I²C ADC (12 bit, 2.048 V reference, address 0x68):
+  CH1 VSYS, CH2 eFuse IMON, CH3 bus current, CH4 V_MBUS.
 
 ## GPIOs (ESP32-S3-WROOM-1-N8R2)
 
 | GPIO | Function |
 |---|---|
-| IO1 / IO2 | I²C SDA / SCL to the STUSB4500 (ALERT not connected, polled) |
-| IO4 | VSYS sense (100k/12k) |
+| IO1 / IO2 | I²C SDA / SCL: STUSB4500 (0x28, ALERT not connected, polled) and MCP3428 ADC (0x68) |
 | IO5 | eFuse ~SHDN (100k pull-down, M-Bus off by default) |
 | IO6 | eFuse ~FLT (needs the internal pull-up) |
-| IO7 | eFuse IMON |
-| IO8 | Bus current from the INA168 (through 1k) |
-| IO9 | V_MBUS sense (220k/15k) |
 | IO21 | M-Bus TX |
 | IO38 | M-Bus RX from the comparator, inverted: the firmware must invert UART RX |
 | IO40 | PWM for the RX threshold |
@@ -114,9 +117,9 @@ flowchart LR
 
 ## Open points to check
 
-* TPS2660 pinout in `mbus-s3.kicad_sym` was taken from a poorly extracted datasheet text; verify it.
+* TPS2660 and TPS55340 pinouts were checked against the datasheets (2026-12-19); TPS62933 RT open = 500 kHz.
 * TPS55340: maximum duty cycle at 5 V in / 34 V out is tight; a 9 V or 12 V PD profile relaxes it.
-* TPS62933: check EN and RT behaviour (RT is left open).
-* M-Bus connector: a pluggable 5.08 mm terminal (MSTBA header + MSTB plug) is drawn, because the screws of a fixed
-  terminal would sit under the upper shell.
+  Re-check the compensation for the 33 µH inductor.
+* Verify the XAL1010-333 saturation current and the cable ringing (overshoot) on the first board.
+* Firmware must protect the output PNP: switch the eFuse off within about 20 ms on a short during transmission.
 * Lower-shell latch notches near X = ±20 mm may need notches in the board outline.
