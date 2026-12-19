@@ -372,8 +372,12 @@ $('bPwOff').onclick=()=>{if(confirm(t('pwOffQ')))setAuth({password:''})};
 $('pubRead').onchange=e=>setAuth({publicRead:e.target.checked});
 // uploads a firmware image to the device; sha (optional): the device rejects a different image
 // after a restart: reload as soon as the device answers again (fresh uptime), not after a fixed delay
-function waitBack(msg){const t0=Date.now();const tick=async()=>{const el=Math.round((Date.now()-t0)/1000);if(msg)$(msg).textContent=t('waitBack',el);
- if(el>=3)try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(2000)});if(r.ok&&(await r.json()).uptime<=el+2)return location.reload()}catch(e){}
+// A restart shows as an outage or as an uptime that did not keep counting since the request
+// (the old firmware may still answer for a few seconds, e.g. while a URL update finishes).
+function waitBack(msg){const t0=Date.now(),up0=statusAt?status.uptime+(t0-statusAt)/1000:Infinity;let down=false;
+ const tick=async()=>{const el=(Date.now()-t0)/1000;if(msg)$(msg).textContent=t('waitBack',Math.round(el));
+ try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(2000)});
+  if(r.ok){const up=(await r.json()).uptime;if(down||up<up0+el-1)return location.reload()}else down=true}catch(e){down=true}
  if(el>120)return location.reload();setTimeout(tick,1500)};setTimeout(tick,1500)}
 function setOtaBusy(b){$('bGh').disabled=$('bGhUrl').disabled=$('bOta').disabled=b}
 function uploadFw(blob,name,sha,bar,msg){const fd=new FormData();fd.append('firmware',blob,name);const x=new XMLHttpRequest();
@@ -476,38 +480,46 @@ setInterval(()=>{if(!statusAt||document.hidden)return;const e=Math.floor((Date.n
 setInterval(loadInfo,30000);
 setInterval(()=>{if(!document.hidden&&readingsList.length)renderMeters()},30000);
 // ---- log terminal: the device keeps a small ring buffer, the browser collects the lines
-const LOG_MAX=3000;let logLines=[],logNext=0,logPaused=false,logBusy=false;
-const logActive=()=>$('t-log').classList.contains('act')&&!document.hidden&&!logPaused;
+const LOG_MAX=3000;let logLines=[],logSnap=[],logNext=0,logBoot='',logPaused=false,logBusy=false;
+const logActive=()=>$('t-log').classList.contains('act')&&!document.hidden;
+const logEnc=new TextEncoder(),logDec=new TextDecoder();
+// Adds device log text that ends at byte offset next of boot. REST and the live channel may
+// deliver overlapping ranges (reconnects, requests in flight): only the unseen part is added.
+function logIngest(boot,text,next){if(boot&&logBoot&&boot!=logBoot){logAdd(t('logRestart'),'m');logNext=0}if(boot)logBoot=boot;
+ if(next<=logNext)return;const b=logEnc.encode(text),from=next-b.length;
+ if(from<logNext)text=logDec.decode(b.slice(logNext-from));else if(from>logNext&&logLines.length)logAdd(t('logLost'),'m');
+ logNext=next;logText(text);if(!logPaused&&$('t-log').classList.contains('act'))renderLog()}
 function logAdd(text,cls){logLines.push({text,cls});if(logLines.length>LOG_MAX)logLines.splice(0,logLines.length-LOG_MAX)}
-async function pollLog(){if(logBusy||!logActive()||liveState!='closed')return;logBusy=true;
- try{const r=await api('log?since='+logNext);
-  if(logNext&&r.next<logNext)logAdd(t('logRestart'),'m');else if(r.lost&&logLines.length)logAdd(t('logLost'),'m');
-  logNext=r.next;const ls=r.text.split('\n');if(ls[ls.length-1]=='')ls.pop();
-  ls.forEach(l=>logAdd(l,/error|fail|timeout|lost|refus|mismatch|blocked|unreachable/i.test(l)?'e':''));if(ls.length||r.lost)renderLog()}
+async function pollLog(){if(logBusy||!logActive()||liveState=='open')return;logBusy=true;
+ try{const r=await api('log?since='+logNext);if(liveState!='open')logIngest(r.boot,r.text,r.next)}
  catch(e){$('logMsg').textContent=t('error',e.message)}finally{logBusy=false}}
-function renderLog(){const f=$('logFilter').value.trim().toLowerCase(),o=$('logOut');
- const shown=f?logLines.filter(l=>l.text.toLowerCase().includes(f)):logLines;
+function renderLog(){const f=$('logFilter').value.trim().toLowerCase(),o=$('logOut'),src=logPaused?logSnap:logLines;
+ const shown=f?src.filter(l=>l.text.toLowerCase().includes(f)):src;
  o.innerHTML=shown.map(l=>l.cls?'<span class="'+l.cls+'">'+esc(l.text)+'</span>':esc(l.text)).join('\n');
  $('logMsg').textContent=t('logLines',shown.length)+' · '+t(liveState=='open'?'liveOn':'liveOff')+(logPaused?' · '+t('logPaused'):'');if($('logAuto').checked)o.scrollTop=o.scrollHeight}
 function logPauseBtn(){$('bLogPause').textContent=t(logPaused?'logResume':'logPause')}
-$('bLogPause').onclick=()=>{logPaused=!logPaused;logPauseBtn();if(!logPaused){const h=logHeld;logHeld=[];h.forEach(onLive)}renderLog();pollLog()};
+$('bLogPause').onclick=()=>{logPaused=!logPaused;logSnap=logLines.slice();logPauseBtn();renderLog()};
 $('bLogClear').onclick=()=>{logLines=[];renderLog()};
-$('logFilter').oninput=renderLog;$('logAuto').onchange=renderLog;
+$('logFilter').oninput=renderLog;  // paused: lines are still collected, only the view stays
+$('logAuto').onchange=renderLog;
 $('bLogSave').onclick=()=>{const a=document.createElement('a'),d=new Date(),p=n=>String(n).padStart(2,'0');
  a.href=URL.createObjectURL(new Blob([logLines.map(l=>l.text).join('\n')+'\n'],{type:'text/plain'}));
  a.download='mbus-log-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.txt';a.click();URL.revokeObjectURL(a.href)};
 logPauseBtn();setInterval(pollLog,2000);  // fallback while the live channel is down
 // ---- live channel: log lines and status are pushed over one WebSocket per browser,
 // shared by all tabs through a SharedWorker (/ws.js); REST polling above is only the fallback
-let liveState=window.Worker?'connecting':'closed',logHeld=[];
+let liveState='closed',livePort=null;
 function logText(text){const ls=text.split('\n');if(ls[ls.length-1]=='')ls.pop();
  ls.forEach(l=>logAdd(l,/error|fail|timeout|lost|refus|mismatch|blocked|unreachable/i.test(l)?'e':''))}
 function onLive(m){
  if(m.t=='state'){liveState=m.state;if($('t-log').classList.contains('act'))renderLog();return}
  if(m.t=='status'){applyStatus(m.status).catch(()=>{});return}
- if(m.t=='mark'||m.t=='log'){if(logPaused){logHeld.push(m);return}
-  if(m.t=='mark')logAdd(t(m.k),'m');else{logText(m.text);logNext=m.next}
-  if($('t-log').classList.contains('act'))renderLog()}}
-try{const port=window.SharedWorker?new SharedWorker('/ws.js').port:new Worker('/ws.js');
- port.onmessage=e=>onLive(e.data);if(port.start)port.start();addEventListener('pagehide',()=>port.postMessage('bye'))}catch(e){}
+ if(m.t=='log')logIngest(m.b,m.text,m.next)}
+function startLive(){if(!window.Worker)return;
+ try{const w=window.SharedWorker?new SharedWorker('/ws.js'):new Worker('/ws.js');w.onerror=()=>{liveState='closed'};
+  livePort=w.port||w;livePort.onmessage=e=>onLive(e.data);if(livePort.start)livePort.start();liveState='connecting'}catch(e){liveState='closed'}}
+// a page put into the back-forward cache leaves the worker; it joins again when restored
+addEventListener('pagehide',()=>{if(livePort)livePort.postMessage('bye');livePort=null;liveState='closed'});
+addEventListener('pageshow',e=>{if(e.persisted)startLive()});
+startLive();
 </script></body></html>)HTML";

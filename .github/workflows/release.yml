@@ -21,11 +21,12 @@ permissions:
 # token create a tag on an older commit once main has moved on with workflow changes
 # (that would need the "workflows" permission), so the job checks right before
 # publishing whether its commit is still the head of main and skips otherwise.
-# All release runs (main and tags) share one group and never cancel a running one,
-# so an upload is never interrupted; GitHub drops queued runs that a newer one replaces.
+# Runs never cancel a running one, so an upload is never interrupted. Main runs share
+# one group: a queued run that a newer push replaces is dropped on purpose (only the
+# head is published anyway). Every tag has its own group, so no tag release is dropped.
 # Version numbers still count the skipped commits.
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 defaults:
@@ -96,7 +97,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          for i in 1 2 3 4; do
+            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha) && break
+            [ "$i" = 4 ] && exit 1
+            sleep $((i * 10))
+          done
           if [ "$head" = "$GITHUB_SHA" ]; then echo "publish=true" >> "$GITHUB_OUTPUT"
           else echo "::notice::main moved on to $head, the newer run publishes the release"; echo "publish=false" >> "$GITHUB_OUTPUT"; fi
       - if: github.ref_type == 'tag' || steps.head.outputs.publish == 'true'

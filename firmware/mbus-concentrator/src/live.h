@@ -12,4 +12,8 @@ void loop();
 // (browsers cannot send Basic Auth on a WebSocket to another port).
 String newTicket();
 int clients();
+// Closes all live connections, e.g. after the web password changed (they re-authenticate).
+void disconnectAll();
+// Random id of this boot; the log offsets of /api/log and the socket belong to it.
+const char *bootId();
 }  // namespace live

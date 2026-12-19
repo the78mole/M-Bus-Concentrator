@@ -171,6 +171,16 @@ String newTicket() {
   return String(k.hex);
 }
 
+void disconnectAll() {
+  for (uint8_t i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++)
+    if (g_clients[i].on) {
+      g_clients[i].on = false;
+      ws.disconnect(i);
+    }
+}
+
+const char *bootId() { return g_boot; }
+
 int clients() {
   int n = 0;
   for (const Client &c : g_clients) n += c.on;

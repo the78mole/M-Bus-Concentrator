@@ -19,8 +19,8 @@ async function connect(){setState('connecting');let j;
  ws.onopen=()=>{retry=1000;setState('open')};
  ws.onclose=again;
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
-  if(m.t=='hello'){if(boot&&m.boot!=boot){const k={t:'mark',k:'logRestart'};keep(k);post(k)}boot=m.boot;return}
-  if(m.t=='log'){if(m.lost){const k={t:'mark',k:'logLost'};keep(k);post(k)}next=m.next;keep(m)}
+  if(m.t=='hello'){if(m.boot!=boot){logBuf=[];logLen=0;next=0}boot=m.boot;return}
+  if(m.t=='log'){m.b=boot;next=m.next;keep(m)}
   else if(m.t=='status')lastStatus=m;
   post(m)}}
 function add(p){ports.push(p);

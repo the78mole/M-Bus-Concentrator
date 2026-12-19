@@ -33,12 +33,15 @@ void line(const char *msg) {
   while (*msg == '\n') msg++;  // leading blank lines only make sense on a terminal
   size_t n = strlen(msg);
   while (n && (msg[n - 1] == '\n' || msg[n - 1] == '\r')) n--;
-  Serial.write(msg, n);
-  Serial.write('\n');
-  char ts[16];
-  append(ts, stamp(ts, sizeof ts));
-  append(msg, n);
-  append("\n", 1);
+  // stamp + message + newline in one buffer: one append (atomic under the lock) and one
+  // serial write, so lines from different tasks never interleave
+  char buf[16 + 256 + 1];
+  size_t ts = stamp(buf, 16);
+  if (n > sizeof(buf) - ts - 1) n = sizeof(buf) - ts - 1;
+  memcpy(buf + ts, msg, n);
+  buf[ts + n] = '\n';
+  Serial.write((const uint8_t *)buf + ts, n + 1);
+  append(buf, ts + n + 1);
 }
 }  // namespace
 

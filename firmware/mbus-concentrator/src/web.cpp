@@ -148,6 +148,7 @@ static void handleAuth() {
     if (pw.length() && pw.length() < 6) return sendError("password too short (min. 6)");
     if (pw.length() > 64) return sendError("password too long");
     auth::setPassword(pw);
+    live::disconnectAll();  // open sockets were authorized under the old password
   }
   if (d["publicRead"].is<bool>()) auth::setPublicRead(d["publicRead"]);
   sendJson(String("{\"enabled\":") + (auth::enabled() ? "true" : "false") + ",\"publicRead\":" +
@@ -268,6 +269,7 @@ void begin() {
     JsonDocument d;
     d["next"] = next;
     d["lost"] = lost;
+    d["boot"] = live::bootId();
     d["uptime"] = millis() / 1000;
     d["text"] = text;
     text = String();  // free before serializing
