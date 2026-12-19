@@ -17,7 +17,7 @@ Run everything (about 1 minute):
 
 ```sh
 sudo apt install ngspice python3-matplotlib python3-numpy
-cd hardware/kicad-s3/simulation
+cd hardware/rail-mount/simulation
 python3 run.py
 ```
 

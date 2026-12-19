@@ -1,6 +1,6 @@
 # Datasheets
 
-Manufacturer datasheets the `mbc-s3-a` design was checked against (see [`../kicad-s3/docs/analog-design.md`](../kicad-s3/docs/analog-design.md)).
+Manufacturer datasheets the `mbc-s3-a` design was checked against (see [`../rail-mount/docs/analog-design.md`](../rail-mount/docs/analog-design.md)).
 
 | File | Part | Use |
 |---|---|---|

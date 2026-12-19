@@ -4,13 +4,13 @@ There are two hardware variants (one firmware image per board, see below):
 
 | Board id | Directory | What it is |
 |---|---|---|
-| `olimex-s2-lipo` | [`kicad/`](kicad/) | Olimex ESP32-S2-DevKit-Lipo plus a cheap TTL-to-M-Bus module, wired on a breadboard |
-| `mbc-s3-a` | [`kicad-s3/`](kicad-s3/) | Own PCB: ESP32-S3, USB-C PD supply, discrete M-Bus master, DIN-rail enclosure |
+| `olimex-s2-lipo` | [`breadboard/`](breadboard/) | Olimex ESP32-S2-DevKit-Lipo plus a cheap TTL-to-M-Bus module, wired on a breadboard |
+| `mbc-s3-a` | [`rail-mount/`](rail-mount/) | Own PCB: ESP32-S3, USB-C PD supply, discrete M-Bus master, DIN-rail enclosure |
 
 # Variant `olimex-s2-lipo`
 
-KiCad project in [`kicad/`](kicad/) (opens in KiCad 7, 8 and 9).
-A PDF plot of the schematic is in [`kicad/m-bus-concentrator.pdf`](kicad/m-bus-concentrator.pdf).
+KiCad project in [`breadboard/`](breadboard/) (opens in KiCad 7, 8 and 9).
+A PDF plot of the schematic is in [`breadboard/m-bus-concentrator.pdf`](breadboard/m-bus-concentrator.pdf).
 
 ## Components
 
@@ -20,7 +20,7 @@ A PDF plot of the schematic is in [`kicad/m-bus-concentrator.pdf`](kicad/m-bus-c
 | U2 | TTL-to-M-Bus master module | 6-pin TTL header (TTLVCC, OVERLOAD, TXD, RXD, GND, VIN), 2 pads M-Bus |
 | J1 | 2-pin screw terminal 5.08 mm | M-Bus line (polarity-free) |
 
-Project symbol library: `kicad/m-bus-concentrator.kicad_sym` (nickname `mbus`).
+Project symbol library: `breadboard/m-bus-concentrator.kicad_sym` (nickname `mbus`).
 The two modules have no footprints yet; they are needed only once a carrier PCB is drawn.
 
 ## Wiring
@@ -64,10 +64,10 @@ GPIO12–14 are adjacent on EXT1, so the three signal wires stay together.
 
 # Variant `mbc-s3-a` (own PCB, draft Rev 0.1)
 
-KiCad 7 project in [`kicad-s3/`](kicad-s3/), schematic plot in
-[`kicad-s3/m-bus-concentrator-s3.pdf`](kicad-s3/m-bus-concentrator-s3.pdf).
-Design notes: [analog design](kicad-s3/docs/analog-design.md) and [simulation of master and slave](kicad-s3/docs/simulation.md)
-(ngspice, sources in [`kicad-s3/simulation/`](kicad-s3/simulation/)).
+KiCad 7 project in [`rail-mount/`](rail-mount/), schematic plot in
+[`rail-mount/m-bus-concentrator-s3.pdf`](rail-mount/m-bus-concentrator-s3.pdf).
+Design notes: [analog design](rail-mount/docs/analog-design.md) and [simulation of master and slave](rail-mount/docs/simulation.md)
+(ngspice, sources in [`rail-mount/simulation/`](rail-mount/simulation/)).
 The PCB file contains the board outline, the mounting holes and all footprints with their nets,
 roughly placed by function. It is not routed yet.
 
@@ -98,7 +98,7 @@ flowchart LR
 * M-Bus master after the Uni Paderborn mini-master, improved after simulation: complementary emitter follower
   (MJD45H11 + BCX56) in the MBus− leg with a 13 V zener reference, 0.5 Ω shunt in MBus+ measured by an INA168
   (3.4 mV/mA), PTC 1.5 A, SMBJ36CA on both lines. The receiver is a TLV7031 comparator with a PWM-controlled
-  threshold (RC from IO40). Details in [analog-design.md](kicad-s3/docs/analog-design.md).
+  threshold (RC from IO40). Details in [analog-design.md](rail-mount/docs/analog-design.md).
 * All analog measurements go through an MCP3428 I²C ADC (12 bit, 2.048 V reference, address 0x68):
   CH1 VSYS, CH2 eFuse IMON, CH3 bus current, CH4 V_MBUS.
 

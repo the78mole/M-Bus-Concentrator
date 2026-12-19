@@ -1,7 +1,7 @@
 # M-Bus test firmware
 
 Small PlatformIO/Arduino firmware to check the TTL-to-M-Bus master module on the
-Olimex ESP32-S2-DevKit-Lipo. Wiring as in `hardware/kicad`:
+Olimex ESP32-S2-DevKit-Lipo. Wiring as in `hardware/breadboard`:
 GPIO12 = TX -> module RXD, GPIO13 = RX <- module TXD, GPIO14 <- OVERLOAD.
 
 ## Build and flash
