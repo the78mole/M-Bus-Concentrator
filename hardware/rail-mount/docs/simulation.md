@@ -26,7 +26,7 @@ python3 run.py
 ```mermaid
 flowchart LR
   subgraph Master["MASTER (as built)"]
-    VM[V_MBUS 34 V<br/>boost as ideal source] --> SH[0.5 Ω shunt + INA168<br/>3.4 mV/mA, BAT54 clamp]
+    VM[V_MBUS 34 V<br/>boost as ideal source] --> SH[0.5 Ω shunt + INA168<br/>3.4 mV/mA, input + output clamp, 1 Ω series]
     SH --> PTC[PTC 0.1 Ω]
     TX[TX = IO21] --> DRV[BC817 + 39k / 13 V zener]
     DRV --> PP[MJD45H11 + BCX56<br/>complementary follower]
@@ -69,9 +69,9 @@ first draft's measurement parts; it is kept for comparison.
 | Load | Original stage: mark / space | As built: mark / space | As built: PNP in space |
 |---|---|---|---|
 | 1 UL (1.5 mA) | 33.4 V / 21.0 V | 33.4 V / 20.6 V | 0.02 W |
-| 20 UL (30 mA) | 32.8 V / 18.0 V | 33.4 V / 20.5 V | 0.4 W |
-| 80 UL + answer (140 mA) | 30.9 V / **7.0 V** | 33.2 V / 20.3 V | 1.9 W |
-| 200 UL (300 mA) | 28.1 V / **< 0 V** | 33.1 V / 20.2 V | 4.1 W |
+| 20 UL (30 mA) | 32.8 V / 18.0 V | 33.3 V / 20.5 V | 0.4 W |
+| 80 UL + answer (140 mA) | 30.9 V / **7.0 V** | 33.1 V / 20.2 V | 1.9 W |
+| 200 UL (300 mA) | 28.1 V / **< 0 V** | 32.8 V / 19.9 V | 4.1 W |
 
 The original stage loses its space level with growing load, because the base current of the output PNP lifts the
 39k/22k divider. With the 13 V zener the swing stays at 12.9 V up to 300 mA. The dissipation of the output PNP in
@@ -99,7 +99,7 @@ With 80 slaves on the long cable (as built):
 At the far end of the long cable with 80 UL the space level is 19 V (cable drop 29 Ω × 120 mA = 3.5 V), well above
 the 12 V minimum.
 
-**Overshoot:** the fast space → mark edge rings in the cable model. At the slave the peaks reach 39-41 V, still below
+**Overshoot:** the fast space → mark edge rings in the cable model. At the slave the peaks reach 38-41 V, still below
 the 42 V M-Bus maximum. The lossless lumped cable model is pessimistic; check this on the first board. If needed, a
 few ohms in series with J2.2 or an RC snubber across the bus damp it.
 
@@ -109,8 +109,8 @@ few ohms in series with J2.2 or an RC snubber across the bus damp it.
 
 | Load | Static bus current | Peak at space → mark | Peak at mark → space |
 |---|---|---|---|
-| 1 UL | 1.5 mA | 755 mA through the output PNP Q3 | 176 mA through the push-pull NPN Q4, −278 mA back through the shunt |
-| 80 UL | 120 mA | 882 mA through Q3 | 144 mA through Q4, −169 mA back through the shunt |
+| 1 UL | 1.5 mA | 718 mA through the output PNP Q3 | 159 mA through the push-pull NPN Q4, −215 mA back through the shunt |
+| 80 UL | 120 mA | 844 mA through Q3 | 141 mA through Q4, −142 mA back through the shunt |
 
 The edges recharge the 180 nF of the cable by 13 V within a few microseconds. Q3 (MJD45H11, 8 A continuous) and
 Q4 (BCX56, 1 A continuous / 1.5 A peak) carry these pulses easily. The negative current flows back into the 56 µF of
@@ -166,18 +166,19 @@ it limits the current but starves the bus during the edges on long cables and st
 
 ![Short in time](img/sim-short-tran.png)
 
-* At the moment of the short the 56 µF of the boost output discharge through the shunt, the PTC and the output PNP:
-  **15.7 A peak** for some 10 µs, 349 W peak and 29 mJ in the PNP. The same happens on a smaller scale (12.7 A) at
-  every space → mark edge, because V_MBUS recovers to about 15 V during the space bits.
+* At the moment of the short the 56 µF of the boost output discharge through the shunt, the 1 Ω series resistor
+  R38, the PTC and the output PNP: **9.4 A peak** for some 10 µs, 166 W peak and 25 mJ in the PNP. The same happens
+  on a smaller scale at every space → mark edge, because V_MBUS recovers to about 15 V during the space bits.
+  Without R38 the peak was 15.7 A, close to the MJD45H11's 16 A pulse rating; R38 was added for this (2026-12-19).
+* The sense voltage across the shunt reaches 4.7 V in the pulse; the input clamp (R37 1k, D9/D10) keeps the INA168
+  inputs at max. 0.65 V (absolute maximum +2 V).
 * After that the eFuse limits the current to 1.32 A. The output PNP dissipates 18 W in space bits and about 1 W in
-  mark bits (mean 14.5 W while transmitting 0x00), as in the DC sweep above.
+  mark bits (mean 13.9 W while transmitting 0x00), as in the DC sweep above; R38 dissipates 1.7 W.
 * The INA168 reading clamps at about 1 A, far above any normal bus current, so it is a clear short indication for
   the firmware.
 
-The 15.7 A pulse is close to the MJD45H11's peak collector current rating (16 A). The simulation is pessimistic (no
-ESR of the output capacitors, no wiring inductance, ideal short), but this should be checked on the first board.
-A 2 Ω resistor in series with the bus (which would also damp the overshoot, see section 2) would about halve the
-pulse, at the cost of 0.24 V more drop at 120 mA.
+The simulation is pessimistic (no ESR of the output capacitors, no wiring inductance, ideal short); check the pulse
+on the first board.
 
 ## 5. Comparator threshold (PWM on IO40)
 

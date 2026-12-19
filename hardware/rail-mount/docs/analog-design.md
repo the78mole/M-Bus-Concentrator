@@ -12,7 +12,7 @@ flowchart LR
   USB[USB-C J1] --> PD[STUSB4500<br/>PD sink, I²C 0x28] --> Q1[AO3401A<br/>VBUS switch] --> VSYS[VSYS<br/>5-20 V]
   VSYS --> BUCK[TPS62933<br/>buck 3.3 V] --> ESP[ESP32-S3]
   VSYS --> EF[TPS2660 eFuse<br/>1.32 A, IMON, ~SHDN] --> BOOST[TPS55340<br/>boost 34 V] --> VMB[V_MBUS]
-  VMB --> SH[0.5 Ω shunt<br/>INA168] --> PTC[PTC 1.5 A] --> BP[MBus+ J2.1]
+  VMB --> SH[0.5 Ω shunt<br/>INA168] --> RS[1 Ω pulse<br/>resistor] --> PTC[PTC 1.5 A] --> BP[MBus+ J2.1]
   VMB --> TXS[TX stage<br/>MJD45H11 + BCX56] --> BN[MBus− J2.2]
   SH --> CMP[TLV7031<br/>comparator] --> ESP
   SH --> ADC[MCP3428<br/>I²C ADC 0x68] --> ESP
@@ -83,8 +83,13 @@ of 12.9 V, independent of the load (1.5 mA to 300 mA).
 3. **Output PNP MJD45H11 (DPAK, 80 V / 8 A)** instead of the BCP53, for 80+ slaves and the 1.32 A short-circuit current.
 4. **Shunt 0.5 Ω / 2 W (R30), PTC 1.5 A (F1)** instead of 10 Ω and 50 mA: the original values would drop 1.4 V and
    dissipate 0.2 W at 140 mA, and burn on a short.
+5. **1 Ω pulse-proof series resistor (R38, 2512)** behind the shunt. On a hard bus short the boost output capacitors
+   (56 µF at 34 V) discharge through the shunt and the output PNP: without R38 the peak is 15.7 A, close to the
+   16 A pulse rating of the MJD45H11; with R38 it is 9.4 A. It costs 0.14 V at 140 mA and dissipates 1.7 W during a
+   continuous short (decision 2026-12-19). Use a pulse-proof type (anti-surge thick film, e.g. Vishay CRCW-HP or
+   Bourns CRS/CHP series).
 
-R30 (220k) pre-loads MBus− so the stage has a defined level without slaves.
+R29 (220k) pre-loads MBus− so the stage has a defined level without slaves.
 
 ## M-Bus receiver (slaves → master)
 
@@ -92,6 +97,12 @@ Slaves answer by drawing an extra 11-20 mA on top of their quiescent current (1.
 
 * R30 (0.5 Ω, 2512, 2 W) in MBus+ is the shunt. The INA168 converts it: 0.5 Ω × 1 mA/V × 6k8 = **3.4 mV/mA**
   (600 mA = 2.04 V). A slave answer (11-20 mA) is a step of 37-68 mV.
+* INA168 input protection: the sense voltage reaches 4.7 V during the discharge pulse of a short (absolute maximum
+  of the INA168: +2 V differential). IN+ connects directly to the shunt, IN− through R37 (1k); D9/D10 (1N4148WS,
+  antiparallel) clamp IN+ − IN− to one diode drop (simulated max. 0.65 V), R37 limits their current to a few mA
+  (datasheet allows 10 mA). IN− is a high-impedance input, so R37 does not change the gain. Silicon diodes, not
+  Schottky: their leakage at the ≤ 70 mV of normal operation is negligible, a Schottky's µA leakage through 1k would
+  shift the reading by several mA.
 * The INA168 output goes to the TLV7031 comparator (through 1k) and to the ADC (through 1k).
 * The comparator threshold is a PWM on IO40, filtered by 10k/1 µF (τ = 10 ms, ripple ≤ 2 mV at 20 kHz).
   The firmware sets it to `3.4 mV/mA × (I_idle + 5.5 mA)`, i.e. half of the minimum 11 mA step (18.7 mV) above the
@@ -126,22 +137,26 @@ There is no separate hardware current limiter on the bus (decided 2026-12-19). O
 the eFuse: the boost can not regulate below its input voltage, so it runs in pass-through and the full 1.32 A flow
 through L1, D2, the shunt and the bus. Simulated dissipation ([simulation.md](simulation.md#4-overload-and-short-circuit)):
 
-| Short while | Output PNP (MJD45H11) | Shunt 0.5 Ω | Note |
-|---|---|---|---|
-| mark (idle) | ≈ 1.05 W | 0.87 W | continuous operation possible with DPAK copper area |
-| space bits (master transmits) | up to 18 W | 0.87 W | only during space bits; firmware must stop within ≈ 20 ms |
+| Short while | Output PNP (MJD45H11) | Shunt 0.5 Ω | Series resistor 1 Ω | Note |
+|---|---|---|---|---|
+| first ≈ 50 µs (capacitor discharge) | 166 W peak, 25 mJ | | | 9.4 A peak, limited by R38 |
+| mark (idle) | ≈ 1.05 W | 0.87 W | 1.7 W | firmware switches off as well (R38 near its rating) |
+| space bits (master transmits) | up to 18 W | 0.87 W | 1.7 W | firmware must stop within ≈ 20 ms |
 
 The PNP only drops voltage while it holds a space (MBus− at about 13.5 V); in idle it is saturated.
-So a short is critical only while the master transmits.
+So the PNP is at risk only while the master transmits; the 1.7 W in R38 makes a continuous idle short undesirable
+as well.
 
 Firmware requirements:
 
-1. Before every transmission read the bus current (MCP3428 CH3). Do not transmit if it exceeds the expected idle
+1. Also in idle, poll the bus current (MCP3428 CH3) at least once per second and switch the M-Bus supply off
+   (eFuse ~SHDN, IO5) above about 400 mA. A short clamps the reading at about 1 A.
+2. Before every transmission read the bus current (MCP3428 CH3). Do not transmit if it exceeds the expected idle
    current by far (e.g. above 300 mA, or more than 30 mA above the value learned at the last scan).
-2. During a transmission run the MCP3428 in continuous mode on CH3 (240 SPS = 4.2 ms per sample) and pull eFuse
+3. During a transmission run the MCP3428 in continuous mode on CH3 (240 SPS = 4.2 ms per sample) and pull eFuse
    ~SHDN (IO5) low after two consecutive readings above the limit (< 10 ms). Retry only after a pause (e.g. 10 s)
    and log the event.
-3. Treat a clamped reading (CH3 at full scale) or eFuse ~FLT (IO6) as a bus short.
-4. Check the USB source capability (STUSB4500) before enabling the M-Bus supply.
+4. Treat a clamped reading (CH3 at full scale) or eFuse ~FLT (IO6) as a bus short.
+5. Check the USB source capability (STUSB4500) before enabling the M-Bus supply.
 
 Layout: give Q3 (MJD45H11) a copper area of at least 2 cm² on top plus thermal vias to inner/bottom planes.

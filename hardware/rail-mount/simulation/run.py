@@ -325,10 +325,10 @@ RN busp busn 22k
 VSH sw 0 PULSE(0 1 5m 1u 1u 1 2)
 SSH busp busn sw 0 SWSHORT
 .model SWSHORT SW(VT=0.5 VH=0.1 RON=0.1 ROFF=10Meg)
-.save v(tx) v(busp,busn) v(vm) v(busn) v(ibus) @r.x1.rsh[i] @q.x1.q4[ic]'''
-t, vtx, vbus, vmb, vn, ib, ish, ic = spice('short_tran', body,
-                                           ['v(tx)', 'v(busp,busn)', 'v(vm)', 'v(busn)', 'v(ibus)', '@r.x1.rsh[i]', '@q.x1.q4[ic]'],
-                                           f'.tran 2u {tend:.6g} 0 5u')[:8]
+.save v(tx) v(busp,busn) v(vm) v(busn) v(ibus) @r.x1.rsh[i] @q.x1.q4[ic] v(vm,x1.inn)'''
+t, vtx, vbus, vmb, vn, ib, ish, ic, vina = spice('short_tran', body,
+                                           ['v(tx)', 'v(busp,busn)', 'v(vm)', 'v(busn)', 'v(ibus)', '@r.x1.rsh[i]', '@q.x1.q4[ic]', 'v(vm,x1.inn)'],
+                                           f'.tran 2u {tend:.6g} 0 5u')[:9]
 p = vn * -ic
 ms = t * 1e3
 fig, axs = plt.subplots(3, 1, figsize=(10, 7.5), sharex=True)
@@ -349,7 +349,8 @@ on, plateau = (t > 5e-3) & (t < 5.5e-3), (t > 7e-3) & (vtx < 1.65)
 pulse = np.trapezoid(p[on], t[on])
 results.append(f'| Short at 5 ms while sending 0x00 at 2400 Bd, eFuse {ILIM} A | discharge of the 56 µF boost output: '
                f'peak {ish.max():.1f} A, output PNP peak {p.max():.0f} W / {pulse * 1e3:.0f} mJ; then {np.median(ish[plateau]):.2f} A, '
-               f'output PNP {np.median(p[plateau]):.1f} W in space bits, mean {p[t > 7e-3].mean():.1f} W |')
+               f'output PNP {np.median(p[plateau]):.1f} W in space bits, mean {p[t > 7e-3].mean():.1f} W; INA168 input max {vina.max():.2f} V, '
+               f'series resistor R38 {np.median(ish[plateau]) ** 2:.1f} W |')
 
 # ----------------------------------------------------------------- 5. threshold PWM settling
 body = 'VPWM pwm 0 PULSE(0 3.3 0 20n 20n 7.5u 50u)\nRT pwm thr 10k\nCT thr 0 1u'

@@ -9,12 +9,12 @@ RN busp busn 22k
 VSH sw 0 PULSE(0 1 5m 1u 1u 1 2)
 SSH busp busn sw 0 SWSHORT
 .model SWSHORT SW(VT=0.5 VH=0.1 RON=0.1 ROFF=10Meg)
-.save v(tx) v(busp,busn) v(vm) v(busn) v(ibus) @r.x1.rsh[i] @q.x1.q4[ic]
+.save v(tx) v(busp,busn) v(vm) v(busn) v(ibus) @r.x1.rsh[i] @q.x1.q4[ic] v(vm,x1.inn)
 .tran 2u 0.04 0 5u
 .control
 set wr_singlescale
 set wr_vecnames
 run
-wrdata ../out/short_tran.dat v(tx) v(busp,busn) v(vm) v(busn) v(ibus) @r.x1.rsh[i] @q.x1.q4[ic]
+wrdata ../out/short_tran.dat v(tx) v(busp,busn) v(vm) v(busn) v(ibus) @r.x1.rsh[i] @q.x1.q4[ic] v(vm,x1.inn)
 .endc
 .end

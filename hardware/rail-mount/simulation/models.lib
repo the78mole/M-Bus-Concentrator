@@ -21,6 +21,8 @@
 * BAT54WS Schottky (Vf ~0.32 V at 1 mA)
 .model DBAT D (IS=2e-7 N=1.05 RS=2 CJO=10p BV=30)
 * SMBJ36CA approximated as an ordinary diode pair with 40 V breakdown (only leakage/capacitance matter here)
+* 1N4148WS (INA168 input clamp)
+.model D4148 D (IS=2.52n RS=0.568 N=1.752 CJO=4p TT=20n BV=100)
 .model DTVS D (IS=1e-12 N=1 BV=40 IBV=1m CJO=300p RS=0.5)
 
 * ---------------------------------------------------------------------------
@@ -89,12 +91,18 @@ Q4  0 nb BUSN MJD45H11
 Q5  VM nb BUSN BCX56
 RPL VM BUSN 220k
 RSH VM sh 0.5
-XINA VM sh IBUS INA168
+* INA168 input protection: 1k into IN-, antiparallel 1N4148WS between IN+ and IN-
+RIN sh inn 1k
+DP1 VM inn D4148
+DP2 inn VM D4148
+XINA VM inn IBUS INA168
 RL  IBUS 0 6.8k
 DCL IBUS v33 DBAT
 V33 v33 0 3.3
 * PTC 1.5 A hold, cold resistance (assumed 0.1 Ohm)
-RPTC sh BUSP 0.1
+RPTC sh s2 0.1
+* pulse-proof series resistor, limits the discharge peak of the boost output capacitors on a bus short
+RSER s2 BUSP 1
 DT1 0 BUSP DTVS
 DT2 0 BUSN DTVS
 .ends
