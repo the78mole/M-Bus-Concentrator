@@ -1,6 +1,7 @@
 // Host unit tests for the libmbus-compatible formatter: pio test -e native
 #include <unity.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -8,6 +9,7 @@
 
 #include "../test_mbus_proto/vectors.h"
 #include "lg_vector.h"
+#include "ha_entities.h"
 #include "libmbus_fmt.h"
 
 using namespace mbus::libmbus;
@@ -99,6 +101,28 @@ void test_bad_frame_is_rejected() {
   TEST_ASSERT_FALSE(parse(raw.data(), raw.size(), h, [](const Record &) {}, err));
 }
 
+void test_ha_entities_landis_gyr() {
+  std::vector<uint8_t> raw;
+  addHex(raw, LG_FRAME);
+  std::vector<mbus::ha::Entity> es;
+  std::string err;
+  TEST_ASSERT_TRUE(mbus::ha::entities(raw.data(), raw.size(), es, err));
+  const char *keys[] = {"energy", "volume", "power", "flow", "flow_temp", "return_temp", "temp_diff"};
+  TEST_ASSERT_EQUAL(7, es.size());
+  for (size_t i = 0; i < 7; i++) TEST_ASSERT_EQUAL_STRING(keys[i], es[i].key.c_str());
+  TEST_ASSERT_EQUAL_STRING("Energy (kWh)", es[0].libmbusUnit.c_str());
+  TEST_ASSERT_TRUE(fabs(es[0].factor - 1) < 1e-12);      // kWh
+  TEST_ASSERT_TRUE(fabs(es[1].factor - 0.01) < 1e-12);   // 1e-2 m^3
+  TEST_ASSERT_TRUE(fabs(es[2].factor - 0.1) < 1e-12);    // 100 W -> kW
+  TEST_ASSERT_TRUE(fabs(es[3].factor - 0.001) < 1e-12);  // m m^3/h
+  TEST_ASSERT_TRUE(fabs(es[4].factor - 0.1) < 1e-12);    // 1e-1 deg C
+  TEST_ASSERT_EQUAL_STRING(
+      "{{ (value_json.MBusData.DataRecord | selectattr('Unit', 'eq', 'Power (100 W)') | selectattr('StorageNumber', "
+      "'eq', '0') | selectattr('Function', 'eq', 'Instantaneous value') | rejectattr('Tariff', 'defined') | "
+      "map(attribute='Value') | first | float(0) * 0.1) | round(6) }}",
+      mbus::ha::valueTemplate(es[2]).c_str());
+}
+
 void setUp() {}
 void tearDown() {}
 
@@ -109,5 +133,6 @@ int main() {
   RUN_TEST(test_zelsius_multi_telegram);
   RUN_TEST(test_prefix_and_medium);
   RUN_TEST(test_bad_frame_is_rejected);
+  RUN_TEST(test_ha_entities_landis_gyr);
   return UNITY_END();
 }

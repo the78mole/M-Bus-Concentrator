@@ -110,6 +110,7 @@ a{color:var(--acc)}details{margin-top:.6rem}summary{cursor:pointer;color:var(--m
 <div class="row"><span data-t="mqHost"></span> <input id="mqHost" placeholder="mqtt.local" style="width:14rem"> <span>Port</span> <input id="mqPort" type="number" min="1" max="65535" style="width:6rem"></div>
 <div class="row"><span data-t="mqUser"></span> <input id="mqUser" autocomplete="off" style="width:10rem"> <span data-t="mqPass"></span> <input id="mqPass" type="password" autocomplete="new-password" style="width:10rem"></div>
 <div class="row"><span data-t="mqBase"></span> <input id="mqBase" placeholder="mbusmeters" style="width:12rem"> <span data-t="mqCid"></span> <input id="mqCid" style="width:12rem"> <label><input type="checkbox" id="mqRetain"> Retain</label></div>
+<div class="row"><label><input type="checkbox" id="mqDisc"> <span data-t="mqDisc"></span></label> <span data-t="mqDpre"></span> <input id="mqDpre" placeholder="homeassistant" style="width:12rem"></div>
 <div class="row"><button id="bMq" data-t="save"></button><span id="mqMsg" class="mut"></span></div>
 <div class="mut" style="font-size:.85rem" id="mqHint"></div></section>
 <section><h2 data-t="access"></h2><p><span data-t="state"></span> <b id="authState">–</b></p>
@@ -146,9 +147,9 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  meters:'Zähler',pollNow:'Jetzt abfragen',polling:'Abfrage',seconds:'Sekunden',address:'Adresse',addManual:'Zähler manuell hinzufügen',save:'Speichern',
  busScan:'Bus-Scan',primaryAddrs:'Primäradressen',secondaryAddrs:'Sekundäradressen',addresses:'Adressen',to:'bis',baudrate:'Baudrate',scanStart:'Scan starten',stop:'Stopp',
  time:'Uhrzeit',ntpGw:'Zuerst Default-Gateway fragen',ntpServer:'NTP-Server',ntpSync:'Jetzt synchronisieren',
- mqOn:'MQTT aktiv',mqHost:'Broker',mqUser:'Benutzer',mqPass:'Passwort',mqBase:'Basis-Topic',mqCid:'Client-ID',mqPassKept:'(gespeichert)',
+ mqOn:'MQTT aktiv',mqHost:'Broker',mqUser:'Benutzer',mqPass:'Passwort',mqBase:'Basis-Topic',mqCid:'Client-ID',mqPassKept:'(gespeichert)',mqDisc:'Home-Assistant-Discovery',mqDpre:'Präfix',
  mqConn:'verbunden, {0} Nachrichten gesendet',mqLast:', zuletzt {0}',mqOff:'aus',mqDown:'nicht verbunden: {0}',
- mqHint:'Nach jeder Abfrage geht der Zähler im libmbus-JSON-Format (unskalierte Werte, Skala im Unit-Text) an <code>{0}/&lt;Sekundäradresse&gt;</code>, z. B. <code>{1}</code>. <code>{2}/status</code> meldet online/offline (Last Will), eine Nachricht an <code>{2}/cmd/poll</code> fragt sofort ab. Ohne TLS: nur Port 1883 mit Benutzer und Passwort.',
+ mqHint:'Nach jeder Abfrage geht der Zähler im libmbus-JSON-Format (unskalierte Werte, Skala im Unit-Text) an <code>{0}/&lt;Sekundäradresse&gt;</code>, z. B. <code>{1}</code>. <code>{2}/status</code> meldet online/offline (Last Will), eine Nachricht an <code>{2}/cmd/poll</code> fragt sofort ab. Mit Discovery legt Home Assistant pro Zähler ein Gerät mit Energie, Volumen, Leistung, Durchfluss und Temperaturen an (skaliert per Template, Nutzdaten bleiben libmbus-kompatibel). Ohne TLS: nur Port 1883 mit Benutzer und Passwort.',
  ntpHint:'Mit Haken fragt das Gerät zuerst das Default-Gateway und nimmt den NTP-Server nur, wenn das Gateway nicht antwortet. Ohne Haken fragt es nur den NTP-Server. Gespeichert wird mit „Speichern“ oben.',
  access:'Zugangsschutz',state:'Status:',pwNew:'Neues Passwort',pwRepeat:'Wiederholen',pwSet:'Passwort setzen',pwOff:'Schutz entfernen',pubRead:'Status und Messwerte ohne Passwort lesbar (für Home Assistant o. Ä.)',
  pwHint:'Benutzername „admin“. Das Gerät speichert nur einen gesalzenen Hash. Passwort vergessen: BOOT-Taste am Board 5 s gedrückt halten, dann ist der Schutz entfernt. Die Verbindung ist unverschlüsseltes HTTP, das Passwort ist im WLAN also mitlesbar.',
@@ -190,9 +191,9 @@ en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'
  meters:'Meters',pollNow:'Poll now',polling:'Polling',seconds:'seconds',address:'Address',addManual:'Add meter manually',save:'Save',
  busScan:'Bus scan',primaryAddrs:'Primary addresses',secondaryAddrs:'Secondary addresses',addresses:'Addresses',to:'to',baudrate:'Baud rate',scanStart:'Start scan',stop:'Stop',
  time:'Time',ntpGw:'Ask the default gateway first',ntpServer:'NTP server',ntpSync:'Sync now',
- mqOn:'MQTT enabled',mqHost:'Broker',mqUser:'User',mqPass:'Password',mqBase:'Base topic',mqCid:'Client ID',mqPassKept:'(stored)',
+ mqOn:'MQTT enabled',mqHost:'Broker',mqUser:'User',mqPass:'Password',mqBase:'Base topic',mqCid:'Client ID',mqPassKept:'(stored)',mqDisc:'Home Assistant discovery',mqDpre:'Prefix',
  mqConn:'connected, {0} messages sent',mqLast:', last {0}',mqOff:'off',mqDown:'not connected: {0}',
- mqHint:'After every read the meter is published in libmbus JSON format (unscaled values, scale in the unit text) to <code>{0}/&lt;secondary address&gt;</code>, e.g. <code>{1}</code>. <code>{2}/status</code> reports online/offline (last will); any message to <code>{2}/cmd/poll</code> polls right away. No TLS: plain port 1883 with user and password.',
+ mqHint:'After every read the meter is published in libmbus JSON format (unscaled values, scale in the unit text) to <code>{0}/&lt;secondary address&gt;</code>, e.g. <code>{1}</code>. <code>{2}/status</code> reports online/offline (last will); any message to <code>{2}/cmd/poll</code> polls right away. With discovery, Home Assistant creates one device per meter with energy, volume, power, flow and temperatures (scaled by template, the payload stays libmbus compatible). No TLS: plain port 1883 with user and password.',
  ntpHint:'When ticked, the device asks the default gateway first and uses the NTP server only if the gateway does not answer. Otherwise it asks only the NTP server. Stored with “Save” above.',
  access:'Access protection',state:'State:',pwNew:'New password',pwRepeat:'Repeat',pwSet:'Set password',pwOff:'Remove protection',pubRead:'Status and readings readable without password (for Home Assistant etc.)',
  pwHint:'User name “admin”. The device stores only a salted hash. Forgot the password: hold the BOOT button on the board for 5 s to remove the protection. The connection is unencrypted HTTP, so the password can be sniffed on the WiFi.',
@@ -276,7 +277,7 @@ async function applyStatus(st){status=st;statusAt=Date.now();
  if(status.seq!==lastSeq){lastSeq=status.seq;await loadReadings()}}
 let mq=null;
 function mqFill(force){if(!mq)return;const f=(id,v)=>{if(force||document.activeElement!==$(id))$(id).value=v};
- if(force){$('mqOn').checked=mq.enabled;$('mqRetain').checked=mq.retain;f('mqHost',mq.host);f('mqPort',mq.port);f('mqUser',mq.user);f('mqBase',mq.baseTopic);f('mqCid',mq.clientId);$('mqPass').value=''}
+ if(force){$('mqOn').checked=mq.enabled;$('mqRetain').checked=mq.retain;$('mqDisc').checked=mq.discovery;f('mqDpre',mq.discoveryPrefix);f('mqHost',mq.host);f('mqPort',mq.port);f('mqUser',mq.user);f('mqBase',mq.baseTopic);f('mqCid',mq.clientId);$('mqPass').value=''}
  $('mqPass').placeholder=mq.hasPassword?t('mqPassKept'):'';$('mqCid').placeholder=mq.defaultClientId;
  const st=!mq.enabled?t('mqOff'):mq.connected?t('mqConn',mq.published)+(mq.lastPublish?t('mqLast',new Date(mq.lastPublish*1000).toLocaleTimeString(loc())):''):t('mqDown',mq.error||mq.state);
  $('mqState').textContent=st;$('mqState').className=mq.enabled?(mq.connected?'ok':'err'):'';
@@ -284,7 +285,7 @@ function mqFill(force){if(!mq)return;const f=(id,v)=>{if(force||document.activeE
  $('mqHint').innerHTML=t('mqHint',base,base+'/'+(m?esc(m.secondary):'71748504A7320704'),cid)}
 async function loadMqtt(force){try{mq=await api('mqtt');mqFill(force)}catch(e){}}
 $('bMq').onclick=async()=>{const b={enabled:$('mqOn').checked,host:$('mqHost').value.trim(),port:+$('mqPort').value||1883,user:$('mqUser').value.trim(),
- baseTopic:$('mqBase').value.trim()||'mbusmeters',clientId:$('mqCid').value.trim(),retain:$('mqRetain').checked};if($('mqPass').value)b.password=$('mqPass').value;
+ baseTopic:$('mqBase').value.trim()||'mbusmeters',clientId:$('mqCid').value.trim(),retain:$('mqRetain').checked,discovery:$('mqDisc').checked,discoveryPrefix:$('mqDpre').value.trim()||'homeassistant'};if($('mqPass').value)b.password=$('mqPass').value;
  try{mq=await post('mqtt',b);mqFill(true);$('mqMsg').textContent=t('saved');setTimeout(()=>loadMqtt(),3000)}catch(e){$('mqMsg').textContent=t('error',e.message)}};
 async function loadInfo(){loadMqtt(!mq);try{const i=await api('info');$('sWifi').textContent=i.ssid+' ('+i.rssi+' dBm)';
  $('iChip').textContent=i.chip+' Rev. '+i.chipRev+', '+i.cpuMHz+' MHz';$('iFlash').textContent=bytes(i.flash)+', Firmware '+bytes(i.sketch)+' ('+t('free')+' '+bytes(i.sketchFree)+')';

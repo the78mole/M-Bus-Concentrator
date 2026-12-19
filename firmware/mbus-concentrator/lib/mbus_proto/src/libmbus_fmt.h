@@ -33,6 +33,10 @@ struct Record {
   int device = 0;
   std::string unit;          // "Energy (kWh)", "Flow temperature (1e-1 deg C)"
   std::string value;         // unscaled, as libmbus prints it
+  // raw coding, for consumers that need the meaning (e.g. Home Assistant discovery)
+  uint8_t dif = 0;
+  uint8_t vif = 0;
+  uint8_t vife0 = 0;         // first VIFE, 0 if none
 };
 
 // Parses the long frames in raw (back to back, as stored per meter) and calls onRecord
