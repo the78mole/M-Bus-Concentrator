@@ -56,6 +56,7 @@ optional.
 - Primary and secondary (wildcard) bus scan; setting a meter's primary address.
 - Decodes the M-Bus data records (energy, volume, power, flow, temperatures, …).
 - REST/JSON API for the readings, e.g. for Home Assistant.
+- MQTT publishing in the libmbus JSON format (`mbusmeters/<secondary address>`), drop-in for libmbus-based setups.
 - Optional password for the web UI; status and readings can stay public.
 - Time from the default gateway or an NTP server.
 - Over-the-air update from GitHub releases (SHA-256 checked), a URL or a file upload.

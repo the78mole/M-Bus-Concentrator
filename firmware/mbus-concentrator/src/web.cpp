@@ -10,6 +10,7 @@
 
 #include "dlog.h"
 #include "live.h"
+#include "mqtt.h"
 #include "wifi_setup.h"
 
 #include "app.h"
@@ -233,6 +234,24 @@ void begin() {
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/auth", HTTP_POST, handleAuth);
+  server.on("/api/mqtt", HTTP_GET, [] {
+    JsonDocument d;
+    mqtt::toJson(d.to<JsonObject>());
+    String out;
+    serializeJson(d, out);
+    sendJson(out);
+  });
+  server.on("/api/mqtt", HTTP_POST, [] {
+    JsonDocument in;
+    if (deserializeJson(in, server.arg("plain")) || !in.is<JsonObject>()) return sendError("invalid JSON");
+    String err;
+    if (!mqtt::update(in.as<JsonObjectConst>(), err)) return sendError(err);
+    JsonDocument d;
+    mqtt::toJson(d.to<JsonObject>());
+    String out;
+    serializeJson(d, out);
+    sendJson(out);
+  });
   server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   server.on("/api/ota/url", HTTP_POST, [] {
     JsonDocument d;

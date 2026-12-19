@@ -228,6 +228,8 @@ The connection is plain HTTP, so the password can be sniffed on the WLAN.
 | POST | `/api/ota` | multipart upload of `firmware.bin` into the inactive OTA slot, reboots on success; optional `?sha256=<hex or sha256:hex>`: the image must match |
 | POST | `/api/ota/url` | `{"url":"http://…","sha256":"…"}`: device downloads and installs the firmware (plain HTTP only; `sha256` optional) |
 | GET | `/api/ota/url` | download state: `state` (idle/download/done/error), `done`, `total`, `error` |
+| GET | `/api/mqtt` | MQTT settings (without the password: `hasPassword`) and connection state |
+| POST | `/api/mqtt` | changes MQTT settings: any of `enabled`, `host`, `port`, `user`, `password` (empty keeps it), `clientId`, `baseTopic`, `retain` |
 | POST | `/api/auth` | `{"password":"…"}` sets the web UI password (empty = no protection), `{"publicRead":true}` leaves status/readings readable without it |
 | GET | `/api/wifi/aps` | APs with the configured SSID from the last scan (BSSID, channel, RSSI, connected) |
 | POST | `/api/wifi/aps` | scan for APs in the background (~2–3 s, briefly disturbs WiFi) |
@@ -255,6 +257,32 @@ Addresses already used by another found meter are refused.
 
 Primary address 254 is the broadcast address: it works when exactly one meter
 is connected. With several meters, each needs its own primary address.
+
+## MQTT
+
+After every successful read the device publishes the meter to
+`<base topic>/<secondary address>` (default base `mbusmeters`), in the JSON that
+libmbus-based setups publish: libmbus' XML converted to JSON, every value a string,
+values unscaled with the scale in the unit text (`"Flow temperature (1e-1 deg C)"`),
+XML entities kept (`"Landis &amp; Gyr Ultraheat T230"`), pretty-printed with two
+spaces. `lib/mbus_proto/src/libmbus_fmt.cpp` ports the libmbus record split and its
+unit, value and function strings; `test/test_libmbus` checks the output byte for byte
+against a message of such a setup. Existing consumers (e.g. Home Assistant template
+sensors on `mbusmeters/<secondary address>`) keep working when the old reader is
+switched off.
+
+| Topic | Payload |
+|---|---|
+| `<base>/<secondary address>` | the reading (not retained unless "Retain" is ticked) |
+| `<client id>/status` | `online` / `offline` (last will, retained) |
+| `<client id>/cmd/poll` | any message polls all meters right away |
+
+The client runs in its own task, so a slow or unreachable broker never blocks the web
+server; it reconnects with backoff (5 s up to 5 min). Payloads (5-15 kB) are streamed
+in 512-byte chunks instead of being built in RAM. Plain TCP only: a TLS session needs
+about 40 kB RAM, which this board does not have to spare. Settings are in the web UI
+(Settings, MQTT); dev builds take `MQTT_*` from `.env` as defaults until settings are
+saved on the device. The password is write-only in the API.
 
 ## LED
 

@@ -1,0 +1,112 @@
+// Host unit tests for the libmbus-compatible formatter: pio test -e native
+#include <unity.h>
+
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "../test_mbus_proto/vectors.h"
+#include "lg_vector.h"
+#include "libmbus_fmt.h"
+
+using namespace mbus::libmbus;
+
+static void addHex(std::vector<uint8_t> &v, const char *hex) {
+  const char *p = hex;
+  while (*p) {
+    while (*p == ' ') p++;
+    if (!*p) break;
+    char *end;
+    v.push_back((uint8_t)strtoul(p, &end, 16));
+    p = end;
+  }
+}
+
+static std::vector<uint8_t> zelsius() {
+  std::vector<uint8_t> raw;
+  for (const char *t : {ZELSIUS_T1, ZELSIUS_T2, ZELSIUS_T3, ZELSIUS_T4}) addHex(raw, t);
+  return raw;
+}
+
+static std::string json(const std::vector<uint8_t> &raw, time_t at) {
+  std::string out, err;
+  TEST_ASSERT_TRUE_MESSAGE(writeJson(raw.data(), raw.size(), at, [&](const char *p, size_t n) { out.append(p, n); }, err),
+                           err.c_str());
+  return out;
+}
+
+// The rebuilt Landis+Gyr telegram must give byte for byte the message of the user's
+// existing libmbus setup (XML-escaped strings, "_id", two-space indentation).
+void test_landis_gyr_matches_libmbus_message() {
+  std::vector<uint8_t> raw;
+  addHex(raw, LG_FRAME);
+  TEST_ASSERT_EQUAL_STRING(LG_JSON, json(raw, LG_READ_AT).c_str());
+}
+
+void test_length_pass_matches_output() {
+  std::vector<uint8_t> raw = zelsius();
+  size_t len = 0;
+  std::string err;
+  TEST_ASSERT_TRUE(writeJson(raw.data(), raw.size(), 1766148064, [&](const char *, size_t n) { len += n; }, err));
+  TEST_ASSERT_EQUAL(json(raw, 1766148064).size(), len);
+}
+
+void test_zelsius_multi_telegram() {
+  std::vector<uint8_t> raw = zelsius();
+  Header h;
+  std::vector<Record> recs;
+  std::string err;
+  TEST_ASSERT_TRUE(parse(raw.data(), raw.size(), h, [&](const Record &r) { recs.push_back(r); }, err));
+  TEST_ASSERT_EQUAL_STRING("35001739", h.id.c_str());
+  TEST_ASSERT_EQUAL_STRING("ZRI", h.manufacturer.c_str());
+  TEST_ASSERT_EQUAL_STRING("Heat: Outlet", h.medium.c_str());
+  TEST_ASSERT_EQUAL(94, recs.size());  // libmbus keeps the "More records follow" records
+  TEST_ASSERT_EQUAL(0, recs[0].frame);
+  TEST_ASSERT_EQUAL(1, recs[17].frame);
+  TEST_ASSERT_EQUAL_STRING("Energy (kWh)", recs[1].unit.c_str());
+  TEST_ASSERT_EQUAL_STRING("114513", recs[1].value.c_str());
+  TEST_ASSERT_EQUAL_STRING("Volume (m m^3)", recs[8].unit.c_str());
+  TEST_ASSERT_EQUAL_STRING("Temperature Difference (1e-2  deg C)", recs[11].unit.c_str());
+  TEST_ASSERT_EQUAL_STRING("Time Point (date)", recs[2].unit.c_str());
+  TEST_ASSERT_EQUAL_STRING("2026-01-01", recs[2].value.c_str());
+  TEST_ASSERT_EQUAL(8, recs[2].storage);
+  TEST_ASSERT_EQUAL(0, recs[2].tariff);
+  TEST_ASSERT_EQUAL_STRING("More records follow", recs[16].function.c_str());
+  TEST_ASSERT_FALSE(recs[16].hasDetails);
+  std::string j = json(raw, 0);
+  TEST_ASSERT_NOT_NULL(strstr(j.c_str(), "\"_frame\": \"3\""));
+  TEST_ASSERT_NULL(strstr(j.c_str(), "Timestamp"));  // no read time known
+}
+
+void test_prefix_and_medium() {
+  TEST_ASSERT_EQUAL_STRING("", unitPrefix(0).c_str());
+  TEST_ASSERT_EQUAL_STRING("m", unitPrefix(-3).c_str());
+  TEST_ASSERT_EQUAL_STRING("100 ", unitPrefix(2).c_str());
+  TEST_ASSERT_EQUAL_STRING("1e-2 ", unitPrefix(-2).c_str());
+  TEST_ASSERT_EQUAL_STRING("Water", mediumName(0x07).c_str());
+  TEST_ASSERT_EQUAL_STRING("Radio Converter: Meter", mediumName(0x37).c_str());
+  TEST_ASSERT_EQUAL_STRING("Reserved", mediumName(0x22).c_str());
+  TEST_ASSERT_EQUAL_STRING("Unknown medium (0x40)", mediumName(0x40).c_str());
+}
+
+void test_bad_frame_is_rejected() {
+  std::vector<uint8_t> raw;
+  addHex(raw, LG_FRAME);
+  raw[raw.size() - 2] ^= 0xFF;  // checksum
+  std::string err;
+  Header h;
+  TEST_ASSERT_FALSE(parse(raw.data(), raw.size(), h, [](const Record &) {}, err));
+}
+
+void setUp() {}
+void tearDown() {}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_landis_gyr_matches_libmbus_message);
+  RUN_TEST(test_length_pass_matches_output);
+  RUN_TEST(test_zelsius_multi_telegram);
+  RUN_TEST(test_prefix_and_medium);
+  RUN_TEST(test_bad_frame_is_rejected);
+  return UNITY_END();
+}

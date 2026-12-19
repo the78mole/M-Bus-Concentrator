@@ -7,6 +7,7 @@
 #include "dlog.h"
 #include "live.h"
 #include "mbus.h"
+#include "mqtt.h"
 #include "ntp_client.h"
 #include "pins.h"
 #include "status_led.h"
@@ -26,6 +27,7 @@ void setup() {
   auth::begin();
   wifisetup::begin(ENV_HOSTNAME);
   web::begin();
+  mqtt::begin(ENV_HOSTNAME);
 }
 
 // Logs loop iterations that block for long (diagnoses an unresponsive web server).

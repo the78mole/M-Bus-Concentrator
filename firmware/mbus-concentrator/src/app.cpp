@@ -290,8 +290,9 @@ static void doPoll() {
       r.records = r.telegram.records.size();
       r.telegram.records.clear();
       r.telegram.records.shrink_to_fit();
-      g_readings[i] = std::move(r);
       g_pollSeq++;
+      r.seq = g_pollSeq;
+      g_readings[i] = std::move(r);
     }
     unlock();
   }
@@ -390,6 +391,18 @@ size_t meterCount() {
   size_t n = g_cfg.meters.size();
   unlock();
   return n;
+}
+
+bool lastRaw(size_t i, std::vector<uint8_t> &raw, time_t &atEpoch, uint32_t &seq) {
+  lock();
+  bool ok = i < g_readings.size() && g_readings[i].valid && g_readings[i].ok;
+  if (ok) {
+    raw = g_readings[i].telegram.raw;
+    atEpoch = g_readings[i].atEpoch;
+    seq = g_readings[i].seq;
+  }
+  unlock();
+  return ok;
 }
 
 bool readingJson(size_t i, JsonDocument &doc) {

@@ -26,7 +26,9 @@ scan={"running":False,"mode":"secondary","mask":"","probes":41,"from":0,"to":250
  "found":[{"address":m["address"],"secondary":m["secondary"],"baud":2400,"detailed":True,"id":m["id"],"manufacturer":"LUG","medium":4,"mediumName":"Heat (outlet)","version":7} for m in readings]
  +[{"address":4,"secondary":"98765432C5140704","baud":2400,"detailed":True,"id":98765432,"manufacturer":"ZRI","medium":4,"mediumName":"Heat (outlet)","version":136}]}
 aps={"scanning":False,"age":42,"aps":[{"bssid":"02:00:00:00:00:01","channel":11,"rssi":-56,"connected":True},{"bssid":"02:00:00:00:00:02","channel":6,"rssi":-87,"connected":False}]}
-R={"/api/wifi/aps":aps,"/api/readings":readings,"/api/status":status,"/api/info":info,"/api/config":cfg,"/api/scan":scan}
+mqtt={"enabled":True,"host":"mqtt.home.lan","port":1883,"user":"mbus","hasPassword":True,"clientId":"","defaultClientId":"mbus-concentrator",
+ "baseTopic":"mbusmeters","retain":False,"error":"","connected":True,"state":"connected","published":1342,"lastPublish":now-20}
+R={"/api/mqtt":mqtt,"/api/wifi/aps":aps,"/api/readings":readings,"/api/status":status,"/api/info":info,"/api/config":cfg,"/api/scan":scan}
 def fresh():
     # keep the mock readings on the browser's clock, however long the server has been running
     global now; now=int(time.time())
