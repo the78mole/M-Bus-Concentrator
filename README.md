@@ -41,7 +41,9 @@ the WiFi network and the load on the M-Bus.
 </picture>
 
 **Firmware update:** installs a release from GitHub, a firmware from a URL, or an
-uploaded file. The device checks the SHA-256 of the image before it switches to it.
+uploaded file. For a GitHub release the device checks the image against the
+release's SHA-256 before it switches to it; for a URL or a file the SHA-256 is
+optional.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/update-dark.png">
@@ -56,7 +58,7 @@ uploaded file. The device checks the SHA-256 of the image before it switches to 
 - REST/JSON API for the readings, e.g. for Home Assistant.
 - Optional password for the web UI; status and readings can stay public.
 - Time from the default gateway or an NTP server.
-- Over-the-air update from GitHub releases, with a SHA-256 check and fallback.
+- Over-the-air update from GitHub releases (SHA-256 checked), a URL or a file upload.
 - Status LED for bus traffic, WiFi, overload and updates.
 
 ## Repository

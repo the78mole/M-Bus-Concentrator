@@ -3,7 +3,7 @@
 import json, http.server, time, re, pathlib
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 UI=re.search(r'R"HTML\((.*)\)HTML"',(ROOT/"firmware/mbus-concentrator/src/web_ui.h").read_text(),re.S).group(1).encode()
-now=int(time.time())
+now=int(time.time())  # refreshed per request in fresh()
 def meter(i,name,ident,sec,ft,rt,p,fl,e,vol):
     return {"index":i,"name":name,"address":i+1,"secondary":sec,"baud":2400,"polling":False,"ok":True,"error":"","age":20+i*3,"time":now-20-i*3,
      "id":ident,"manufacturer":"LUG","version":7,"medium":4,"mediumName":"Heat (outlet)","access":42+i,"status":0,"frames":1,"raw":"68 F8 F8 68 08 01 72 ...",
@@ -27,9 +27,15 @@ scan={"running":False,"mode":"secondary","mask":"","probes":41,"from":0,"to":250
  +[{"address":4,"secondary":"98765432C5140704","baud":2400,"detailed":True,"id":98765432,"manufacturer":"ZRI","medium":4,"mediumName":"Heat (outlet)","version":136}]}
 aps={"scanning":False,"age":42,"aps":[{"bssid":"02:00:00:00:00:01","channel":11,"rssi":-56,"connected":True},{"bssid":"02:00:00:00:00:02","channel":6,"rssi":-87,"connected":False}]}
 R={"/api/wifi/aps":aps,"/api/readings":readings,"/api/status":status,"/api/info":info,"/api/config":cfg,"/api/scan":scan}
+def fresh():
+    # keep the mock readings on the browser's clock, however long the server has been running
+    global now; now=int(time.time())
+    for m in readings: m["time"]=now-m["age"]
+    status["time"]=now
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a): pass
     def do_GET(self):
+        fresh()
         if self.path.split('#')[0]=="/": b=UI; ct="text/html; charset=utf-8"
         else: b=json.dumps(R.get(self.path.split('?')[0],{})).encode(); ct="application/json"
         self.send_response(200); self.send_header("Content-Type",ct); self.end_headers(); self.wfile.write(b)
