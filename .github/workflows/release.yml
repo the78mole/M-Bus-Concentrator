@@ -29,7 +29,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0  # semantic-version reads the history since the last tag
       - id: semver
@@ -48,10 +48,10 @@ jobs:
           if [ "${{ github.ref_type }}" = tag ]; then tag="${{ github.ref_name }}"; else tag="v${{ steps.semver.outputs.version }}"; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Release $tag"
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12"
-      - uses: actions/cache@v4
+          python-version: "3.15"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.platformio
           key: pio-esp32-${{ hashFiles('firmware/mbus-concentrator/platformio.ini') }}
@@ -74,7 +74,7 @@ jobs:
             0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
             0x10000 "$b/firmware.bin"
           cd "$out" && sha256sum * > SHA256SUMS
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
