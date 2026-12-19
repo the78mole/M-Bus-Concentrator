@@ -17,8 +17,10 @@
     ],
     "automerge": false
   },
-  "dependencyDashboard": true,
-  "dependencyDashboardTitle": "📦 Dependency Dashboard",
+  "dependencyDashboard": {
+    "enabled": true,
+    "title": "📦 Dependency Dashboard"
+  },
   "labels": [
     "dependencies"
   ],
