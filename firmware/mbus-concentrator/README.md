@@ -197,6 +197,7 @@ The connection is plain HTTP, so the password can be sniffed on the WLAN.
 | GET | `/api/status` | uptime, overload, scan/poll state, seconds until next poll, time and NTP state |
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
+| GET | `/api/log?since=<offset>` | log text after byte offset `since` from a ~6 kB RAM ring buffer (`next`, `lost`, `text`); the web UI's Log tab polls it every 2 s. Everything the firmware writes to the serial port also lands there |
 | POST | `/api/poll` | poll all meters now |
 | POST | `/api/ota` | multipart upload of `firmware.bin` into the inactive OTA slot, reboots on success; optional `?sha256=<hex or sha256:hex>`: the image must match |
 | POST | `/api/ota/url` | `{"url":"http://…","sha256":"…"}`: device downloads and installs the firmware (plain HTTP only; `sha256` optional) |

@@ -43,13 +43,14 @@ a{color:var(--acc)}details{margin-top:.6rem}summary{cursor:pointer;color:var(--m
 .ch canvas{height:170px!important}.lg{display:inline-flex;align-items:center;gap:.3rem;margin-left:.7rem;font-weight:400;color:var(--mut)}.lg i{width:12px;height:2px;display:inline-block}
 .ch{position:relative}.ch h4{margin:0 0 .2rem;font-size:.85rem;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:.5rem;height:1.3rem;line-height:1.3rem;white-space:nowrap;overflow:hidden}
 .ch h4 span{font-weight:400;color:var(--mut)}.ch canvas{width:100%;height:140px;display:block}
+.term{background:#0d1117;color:#c9d1d9;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;height:62vh;overflow:auto;margin:0;padding:.6rem .8rem;border-radius:8px;white-space:pre-wrap;word-break:break-word}.term .e{color:#ff7b72}.term .m{color:#8b949e;font-style:italic}
 .tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:.25rem .5rem;font-size:.8rem;box-shadow:0 2px 8px #0002;white-space:nowrap;display:none}
 </style></head><body>
 <header><div class="top"><h1>M-Bus Concentrator</h1>
 <span class="pill"><span data-t="hBus"></span> <b id="sBus">–</b></span>
 <span class="pill"><span data-t="hNext"></span> <b id="sNext">–</b></span>
 <span class="pill"><span data-t="hWifi"></span> <b id="sWifi">–</b></span></div>
-<nav><button data-tab="overview" data-t="tabOverview"></button><button data-tab="bus" data-t="tabBus"></button><button data-tab="settings" data-t="tabSettings"></button></nav></header>
+<nav><button data-tab="overview" data-t="tabOverview"></button><button data-tab="bus" data-t="tabBus"></button><button data-tab="settings" data-t="tabSettings"></button><button data-tab="log" data-t="tabLog"></button></nav></header>
 <main>
 <div class="tab" id="t-overview"><div class="cards">
 <section><h2 data-t="hw"></h2><table class="kv"><tbody>
@@ -121,6 +122,10 @@ a{color:var(--acc)}details{margin-top:.6rem}summary{cursor:pointer;color:var(--m
 <div class="mut" style="font-size:.85rem" data-th="otaHint"></div></section>
 <section><h2 data-t="device"></h2><div class="row"><span data-t="language"></span> <select id="lang"></select></div>
 <div class="row"><button id="bReboot" class="sec" data-t="reboot"></button><span class="mut" style="font-size:.85rem" data-t="rebootHint"></span></div></section></div>
+<div class="tab" id="t-log"><section><h2 data-t="logHead"></h2>
+<div class="row"><input id="logFilter" data-tp="logFilterPh" style="flex:1;min-width:12rem"><label><input type="checkbox" id="logAuto" checked> <span data-t="logAuto"></span></label>
+<button id="bLogPause" class="sec"></button><button id="bLogClear" class="sec" data-t="logClear"></button><button id="bLogSave" class="sec" data-t="logSave"></button><span id="logMsg" class="mut"></span></div>
+<pre id="logOut" class="term"></pre><p class="mut" style="font-size:.85rem;margin-bottom:0" data-t="logHint"></p></section></div>
 </main>
 <script>
 const $=id=>document.getElementById(id);let cfg={interval:900,meters:[]},status={},lastSeq=-1,readingsList=[];
@@ -140,6 +145,9 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  otaHead:'Firmware-Update',otaRunning:'Laufende Firmware:',otaGo:'Hochladen und neu starten',
  otaHint:'Die Firmware (Release-Asset bzw. <code>firmware.bin</code> aus <code>.pio/build/&lt;env&gt;/</code>) wird in den zweiten Firmware-Slot geschrieben. Erst wenn sie vollständig und gültig ist, startet das Gerät damit neu; sonst läuft die bisherige Firmware weiter. Die Konfiguration bleibt erhalten.',
  device:'Gerät',language:'Sprache',langAuto:'Automatisch (Browser)',reboot:'Neu starten',rebootHint:'Der Verlauf der Diagramme liegt im Browser und bleibt beim Neustart erhalten.',
+ tabLog:'Log',logHead:'Log-Meldungen',logFilterPh:'Filter, z. B. poll: oder wifi:',logAuto:'Automatisch scrollen',logPause:'Anhalten',logResume:'Fortsetzen',logClear:'Leeren',logSave:'Als .txt speichern',
+ logLost:'… ältere Meldungen verloren (Puffer übergelaufen)',logRestart:'— Gerät neu gestartet —',logLines:'{0} Zeilen',logPaused:'angehalten',
+ logHint:'Das Gerät hält nur die letzten ~6 kB Meldungen. Der Browser holt sie alle 2 s ab und sammelt sie, solange dieser Tab offen ist; „Leeren“ betrifft nur die Anzeige.',
  overload:'ÜBERLAST',scanRunning:'Scan läuft',pollRunning:'Abfrage läuft',running:'läuft',notSynced:'nicht synchronisiert',noConn:'keine Verbindung',
  duty:'{0} % (Abfragelauf Ø {1} s, zuletzt {2} s, {3})',run1:'1 Lauf',runN:'{0} Läufe',noRun:'noch kein Abfragelauf',
  ovlOn:'aktiv – Bus überlastet oder Kurzschluss',ovlOff:'inaktiv (ok)',free:'frei',of:'von',chanN:', Kanal {0}',
@@ -178,6 +186,9 @@ en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'
  otaHead:'Firmware update',otaRunning:'Running firmware:',otaGo:'Upload and restart',
  otaHint:'The firmware (release asset or <code>firmware.bin</code> from <code>.pio/build/&lt;env&gt;/</code>) is written to the second firmware slot. The device only restarts with it once it is complete and valid; otherwise the current firmware keeps running. The configuration is kept.',
  device:'Device',language:'Language',langAuto:'Automatic (browser)',reboot:'Restart',rebootHint:'The chart history lives in the browser and survives a restart.',
+ tabLog:'Log',logHead:'Log messages',logFilterPh:'Filter, e.g. poll: or wifi:',logAuto:'Auto-scroll',logPause:'Pause',logResume:'Resume',logClear:'Clear',logSave:'Save as .txt',
+ logLost:'… older messages lost (buffer overflow)',logRestart:'— device restarted —',logLines:'{0} lines',logPaused:'paused',
+ logHint:'The device keeps only the last ~6 kB of messages. The browser fetches them every 2 s and collects them while this tab is open; “Clear” only affects the view.',
  overload:'OVERLOAD',scanRunning:'scanning',pollRunning:'polling',running:'running',notSynced:'not synchronised',noConn:'no connection',
  duty:'{0} % (poll run avg {1} s, last {2} s, {3})',run1:'1 run',runN:'{0} runs',noRun:'no poll run yet',
  ovlOn:'active – bus overloaded or short circuit',ovlOff:'inactive (ok)',free:'free',of:'of',chanN:', channel {0}',
@@ -235,7 +246,7 @@ function ntpText(n){if(!n)return '–';if(!n.synced)return n.error?t('ntpNoAnswe
  if(n.error)s+=t('ntpGwFail',n.error);return s}
 // ---- tabs
 function showTab(t){if(!$('t-'+t))t='overview';document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('act',e.id=='t-'+t));
- document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll()}
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll();if(t=='log')setTimeout(pollLog)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 
@@ -447,11 +458,33 @@ $('found').addEventListener('click',async e=>{if(e.target.dataset.set!==undefine
  if(bySec)m.secondary=f.secondary;cfg.meters.push(m);
  try{cfg=await post('config',cfg);renderCfg();$('scanMsg').textContent=bySec?t('adoptedSec'):t('adoptedPri',f.address);setTimeout(loadReadings,1500)}catch(err){$('scanMsg').textContent=t('error',err.message)}});
 scanHead('primary');
-$('lang').onchange=e=>{if(e.target.value)localStorage.setItem('lang',e.target.value);else localStorage.removeItem('lang');lang=pickLang();applyI18n();scanHead(smode());renderMeters();renderCfg();if(lastScan.found)renderScan(lastScan);loadStatus();loadInfo();loadAps();renderReleases()};
+$('lang').onchange=e=>{if(e.target.value)localStorage.setItem('lang',e.target.value);else localStorage.removeItem('lang');lang=pickLang();applyI18n();scanHead(smode());renderMeters();renderCfg();if(lastScan.found)renderScan(lastScan);loadStatus();loadInfo();loadAps();renderReleases();logPauseBtn();renderLog()};
 applyI18n();
 
 showTab(location.hash.slice(1)||'overview');
 loadStatus().then(loadInfo).then(loadAps).then(loadReleases);loadCfg();pollScan();
 setInterval(()=>{if(!document.hidden)loadStatus()},3000);setInterval(loadInfo,30000);
 setInterval(()=>{if(!document.hidden&&readingsList.length)renderMeters()},30000);
+// ---- log terminal: the device keeps a small ring buffer, the browser collects the lines
+const LOG_MAX=3000;let logLines=[],logNext=0,logPaused=false,logBusy=false;
+const logActive=()=>$('t-log').classList.contains('act')&&!document.hidden&&!logPaused;
+function logAdd(text,cls){logLines.push({text,cls});if(logLines.length>LOG_MAX)logLines.splice(0,logLines.length-LOG_MAX)}
+async function pollLog(){if(logBusy||!logActive())return;logBusy=true;
+ try{const r=await api('log?since='+logNext);
+  if(logNext&&r.next<logNext)logAdd(t('logRestart'),'m');else if(r.lost&&logLines.length)logAdd(t('logLost'),'m');
+  logNext=r.next;const ls=r.text.split('\n');if(ls[ls.length-1]=='')ls.pop();
+  ls.forEach(l=>logAdd(l,/error|fail|timeout|lost|refus|mismatch|blocked|unreachable/i.test(l)?'e':''));if(ls.length||r.lost)renderLog()}
+ catch(e){$('logMsg').textContent=t('error',e.message)}finally{logBusy=false}}
+function renderLog(){const f=$('logFilter').value.trim().toLowerCase(),o=$('logOut');
+ const shown=f?logLines.filter(l=>l.text.toLowerCase().includes(f)):logLines;
+ o.innerHTML=shown.map(l=>l.cls?'<span class="'+l.cls+'">'+esc(l.text)+'</span>':esc(l.text)).join('\n');
+ $('logMsg').textContent=t('logLines',shown.length)+(logPaused?' · '+t('logPaused'):'');if($('logAuto').checked)o.scrollTop=o.scrollHeight}
+function logPauseBtn(){$('bLogPause').textContent=t(logPaused?'logResume':'logPause')}
+$('bLogPause').onclick=()=>{logPaused=!logPaused;logPauseBtn();renderLog();pollLog()};
+$('bLogClear').onclick=()=>{logLines=[];renderLog()};
+$('logFilter').oninput=renderLog;$('logAuto').onchange=renderLog;
+$('bLogSave').onclick=()=>{const a=document.createElement('a'),d=new Date(),p=n=>String(n).padStart(2,'0');
+ a.href=URL.createObjectURL(new Blob([logLines.map(l=>l.text).join('\n')+'\n'],{type:'text/plain'}));
+ a.download='mbus-log-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.txt';a.click();URL.revokeObjectURL(a.href)};
+logPauseBtn();setInterval(pollLog,2000);
 </script></body></html>)HTML";

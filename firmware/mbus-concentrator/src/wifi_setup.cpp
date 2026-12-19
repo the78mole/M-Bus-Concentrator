@@ -1,4 +1,5 @@
 #include "wifi_setup.h"
+#include "dlog.h"
 
 #include <ESPmDNS.h>
 #include <ImprovWiFiLibrary.h>
@@ -38,7 +39,7 @@ static void takeScanResults(int16_t n) {
   WiFi.scanDelete();
   std::sort(g_aps.begin(), g_aps.end(), [](const ApInfo &a, const ApInfo &b) { return a.rssi > b.rssi; });
   apScanAt = millis() | 1;
-  Serial.printf("wifi: AP scan found %u AP(s) for the SSID\n", (unsigned)g_aps.size());
+  dlog::printf("wifi: AP scan found %u AP(s) for the SSID\n", (unsigned)g_aps.size());
 }
 
 static bool parseBssid(const String &s, uint8_t out[6]) {
@@ -57,7 +58,7 @@ static void connectStrongest() {
   takeScanResults(n < 0 ? 0 : n);
   uint8_t bssid[6];
   if (!g_aps.empty() && parseBssid(g_aps[0].bssid, bssid)) {
-    Serial.printf("wifi: connecting to %s ch %d (%d dBm)\n", g_aps[0].bssid.c_str(), (int)g_aps[0].channel,
+    dlog::printf("wifi: connecting to %s ch %d (%d dBm)\n", g_aps[0].bssid.c_str(), (int)g_aps[0].channel,
                   (int)g_aps[0].rssi);
     WiFi.begin(g_ssid.c_str(), g_pass.c_str(), g_aps[0].channel, bssid);
   } else {
@@ -87,9 +88,9 @@ static void onImprovConnected(const char *ssid, const char *pass) {
   storeCredentials(ssid, pass);
   g_ssid = ssid;
   g_pass = pass;
-  Serial.printf("wifi: provisioned via Improv, SSID '%s'\n", ssid);
+  dlog::printf("wifi: provisioned via Improv, SSID '%s'\n", ssid);
 }
-static void onImprovError(ImprovTypes::Error err) { Serial.printf("wifi: Improv error %d\n", (int)err); }
+static void onImprovError(ImprovTypes::Error err) { dlog::printf("wifi: Improv error %d\n", (int)err); }
 
 void begin(const char *hostname) {
   g_host = hostname;
@@ -114,7 +115,7 @@ void begin(const char *hostname) {
 #ifdef ENV_WIFI_PASSWORD
   pass = ENV_WIFI_PASSWORD;
 #endif
-  Serial.printf("wifi: using credentials from .env (SSID '%s')\n", ssid.c_str());
+  dlog::printf("wifi: using credentials from .env (SSID '%s')\n", ssid.c_str());
   {
     // Also store them, so a release build installed later via OTA (which ignores .env)
     // still finds the WiFi.
@@ -131,7 +132,7 @@ void begin(const char *hostname) {
     ssid = p.getString("ssid", "");
     pass = p.getString("pass", "");
     p.end();
-    if (ssid.length()) Serial.printf("wifi: using stored credentials (SSID '%s')\n", ssid.c_str());
+    if (ssid.length()) dlog::printf("wifi: using stored credentials (SSID '%s')\n", ssid.c_str());
   }
 
   improv.setDeviceInfo(ImprovTypes::ChipFamily::CF_ESP32_S2, "mbus-concentrator", FW_VERSION,
@@ -143,14 +144,14 @@ void begin(const char *hostname) {
   // Log association changes (reason codes: esp_wifi_types.h, e.g. 8 = left, 200 = beacon timeout).
   WiFi.onEvent([](arduino_event_id_t event, arduino_event_info_t info) {
     if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
-      Serial.printf("wifi: disconnected, reason %u\n", (unsigned)info.wifi_sta_disconnected.reason);
+      dlog::printf("wifi: disconnected, reason %u\n", (unsigned)info.wifi_sta_disconnected.reason);
     else if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED)
-      Serial.printf("wifi: associated, channel %u, tx power %.1f dBm\n", (unsigned)info.wifi_sta_connected.channel,
+      dlog::printf("wifi: associated, channel %u, tx power %.1f dBm\n", (unsigned)info.wifi_sta_connected.channel,
                     WiFi.getTxPower() / 4.0);
     else if (event == ARDUINO_EVENT_WIFI_STA_START)
       WiFi.setTxPower(TX_POWER);
     else if (event == ARDUINO_EVENT_WIFI_STA_LOST_IP)
-      Serial.println("wifi: lost IP");
+      dlog::println("wifi: lost IP");
   });
   g_ssid = ssid;
   g_pass = pass;
@@ -158,7 +159,7 @@ void begin(const char *hostname) {
     WiFi.setAutoReconnect(true);
     connectStrongest();
   } else {
-    Serial.println("wifi: no credentials, waiting for Improv provisioning on the serial port");
+    dlog::println("wifi: no credentials, waiting for Improv provisioning on the serial port");
   }
 }
 
@@ -189,13 +190,13 @@ static void watchLink() {
       gatewayAnswers = true;
       pingFails = 0;
     } else if (gatewayAnswers && ++pingFails >= PING_MAX_FAILS) {
-      Serial.println("wifi: gateway unreachable for 90 s while associated, rebuilding the link");
+      dlog::println("wifi: gateway unreachable for 90 s while associated, rebuilding the link");
       pingFails = 0;
       gatewayAnswers = false;
       WiFi.disconnect();
       connectStrongest();
     } else if (gatewayAnswers) {
-      Serial.printf("wifi: gateway did not answer (%u/%u)\n", pingFails, PING_MAX_FAILS);
+      dlog::printf("wifi: gateway did not answer (%u/%u)\n", pingFails, PING_MAX_FAILS);
     }
     pingReplies = -1;
   }
@@ -221,17 +222,17 @@ void loop() {
   watchLink();
   if (reconnectAt && millis() - reconnectAt > 500 && !apScanRunning) {
     reconnectAt = 0;
-    Serial.println("wifi: reconnecting to the strongest AP");
+    dlog::println("wifi: reconnecting to the strongest AP");
     connectStrongest();
   }
   // The first association after a cold boot sometimes fails silently; auto-reconnect
   // only covers a lost connection, so retry explicitly until we are online.
   if (WiFi.status() != WL_CONNECTED && g_ssid.length() && millis() - lastAttempt > RETRY_MS) {
-    Serial.printf("wifi: not connected (status %d), retrying\n", (int)WiFi.status());
+    dlog::printf("wifi: not connected (status %d), retrying\n", (int)WiFi.status());
     connectStrongest();
   }
   if (WiFi.status() == WL_CONNECTED && !mdnsStarted) {
-    Serial.printf("wifi: connected, IP %s, http://%s.local/, AP %s ch %d, %d dBm\n", WiFi.localIP().toString().c_str(),
+    dlog::printf("wifi: connected, IP %s, http://%s.local/, AP %s ch %d, %d dBm\n", WiFi.localIP().toString().c_str(),
                   g_host.c_str(), WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), (int)WiFi.RSSI());
     if (MDNS.begin(g_host.c_str())) MDNS.addService("http", "tcp", 80);
     mdnsStarted = true;

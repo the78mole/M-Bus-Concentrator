@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <iterator>
 
+#include "dlog.h"
 #include "mbus_proto.h"
 
 namespace config {
@@ -91,11 +92,11 @@ static void ensurePartition() {
   done = true;
   esp_err_t err = nvs_flash_init_partition(PARTITION);
   if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-    Serial.println("config: formatting the config partition");
+    dlog::println("config: formatting the config partition");
     nvs_flash_erase_partition(PARTITION);
     err = nvs_flash_init_partition(PARTITION);
   }
-  if (err != ESP_OK) Serial.printf("config: config partition unusable (%s)\n", esp_err_to_name(err));
+  if (err != ESP_OK) dlog::printf("config: config partition unusable (%s)\n", esp_err_to_name(err));
 }
 
 static String readStored() {
@@ -143,7 +144,7 @@ void load(AppConfig &cfg) {
   json = readLegacy();
   if (json.length() && fromJson(json, cfg, err) && save(cfg)) {
     removeLegacy();
-    Serial.println("config: moved to the config partition");
+    dlog::println("config: moved to the config partition");
     return;
   }
   cfg = AppConfig();

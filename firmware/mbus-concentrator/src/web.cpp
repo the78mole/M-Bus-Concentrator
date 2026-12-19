@@ -8,6 +8,7 @@
 #include <nvs.h>
 #include <lwip/sockets.h>
 
+#include "dlog.h"
 #include "wifi_setup.h"
 
 #include "app.h"
@@ -164,7 +165,7 @@ static void handleOtaUpload() {
     g_otaError = "";
     g_otaDenied = !auth::allowed(server);
     if (g_otaDenied) return;
-    Serial.printf("ota: receiving %s\n", u.filename.c_str());
+    dlog::printf("ota: receiving %s\n", u.filename.c_str());
     // optional ?sha256=…: the written image must match, else the old firmware stays
     if (!otaverify::normalize(server.arg("sha256"), g_otaSha256)) g_otaError = "SHA-256 must be 64 hex digits";
     else if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) g_otaError = Update.errorString();
@@ -176,7 +177,7 @@ static void handleOtaUpload() {
   } else if (u.status == UPLOAD_FILE_END) {
     if (!Update.end(true)) g_otaError = Update.errorString();
     else if (otaverify::check(g_otaSha256, u.totalSize, g_otaError))
-      Serial.printf("ota: %u bytes written, rebooting\n", (unsigned)u.totalSize);
+      dlog::printf("ota: %u bytes written, rebooting\n", (unsigned)u.totalSize);
   } else if (u.status == UPLOAD_FILE_ABORTED) {
     Update.abort();
     g_otaError = "upload aborted";
@@ -199,11 +200,12 @@ void begin() {
 #ifndef RELEASE_BUILD
   // Request log (dev builds): finds the last request before the web server went silent.
   server.addMiddleware([](WebServer &s, Middleware::Callback next) {
+    if (s.uri() == "/api/log") return next();  // the log tab polls this every 2 s
     uint32_t t0 = millis();
-    Serial.printf("web: > %s %s (heap %u)\n", s.method() == HTTP_GET ? "GET" : "POST", s.uri().c_str(),
+    dlog::printf("web: > %s %s (heap %u)\n", s.method() == HTTP_GET ? "GET" : "POST", s.uri().c_str(),
                   (unsigned)ESP.getFreeHeap());
     bool r = next();
-    Serial.printf("web: < %s %lu ms\n", s.uri().c_str(), (unsigned long)(millis() - t0));
+    dlog::printf("web: < %s %lu ms\n", s.uri().c_str(), (unsigned long)(millis() - t0));
     g_lastServed = millis();
     return r;
   });
@@ -238,6 +240,20 @@ void begin() {
     sendJson(s);
   });
   server.on("/api/readings", HTTP_GET, handleReadings);
+  server.on("/api/log", HTTP_GET, [] {
+    uint32_t next;
+    bool lost;
+    String text = dlog::read(strtoul(server.arg("since").c_str(), nullptr, 10), next, lost);
+    JsonDocument d;
+    d["next"] = next;
+    d["lost"] = lost;
+    d["uptime"] = millis() / 1000;
+    d["text"] = text;
+    text = String();  // free before serializing
+    String s;
+    serializeJson(d, s);
+    sendJson(s);
+  });
   server.on("/api/wifi/aps", HTTP_GET, [] {
     JsonDocument d;
     wifisetup::apsJson(d.to<JsonObject>());
@@ -280,7 +296,7 @@ static void idleProbe() {
   int fd = lwip_socket(AF_INET, SOCK_STREAM, 0);
   int e = fd < 0 ? errno : 0;
   if (fd >= 0) lwip_close(fd);
-  Serial.printf("web: idle %lus, heap %u, probe socket %d (errno %d), wifi %d %s ch %d %d dBm\n",
+  dlog::printf("web: idle %lus, heap %u, probe socket %d (errno %d), wifi %d %s ch %d %d dBm\n",
                 (unsigned long)((millis() - g_lastServed) / 1000), (unsigned)ESP.getFreeHeap(), fd, e,
                 (int)WiFi.status(), WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), (int)WiFi.RSSI());
 }

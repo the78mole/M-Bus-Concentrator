@@ -4,6 +4,7 @@
 
 #include "app.h"
 #include "auth.h"
+#include "dlog.h"
 #include "mbus.h"
 #include "ntp_client.h"
 #include "pins.h"
@@ -18,7 +19,7 @@
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.printf("\nM-Bus concentrator %s\n", FW_VERSION);
+  dlog::printf("\nM-Bus concentrator %s\n", FW_VERSION);
   ntpclient::begin();
   app::begin();
   auth::begin();
@@ -31,7 +32,7 @@ static void timed(const char *what, void (*fn)()) {
   uint32_t t0 = millis();
   fn();
   uint32_t dt = millis() - t0;
-  if (dt > 500) Serial.printf("loop: %s blocked %lu ms\n", what, (unsigned long)dt);
+  if (dt > 500) dlog::printf("loop: %s blocked %lu ms\n", what, (unsigned long)dt);
 }
 
 void loop() {
