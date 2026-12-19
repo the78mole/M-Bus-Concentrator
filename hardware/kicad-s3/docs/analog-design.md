@@ -2,7 +2,7 @@
 
 This document explains the analog parts of the `mbc-s3-a` board (draft Rev 0.1):
 power path, M-Bus master (transmitter and receiver) and the measurement chain.
-The values were checked against the TI and ST datasheets (TPS2660, TPS55340, TPS62933, STUSB4500).
+The values were checked against the TI and ST datasheets in [`hardware/datasheets/`](../../datasheets/) (TPS2660, TPS55340, TPS62933, STUSB4500).
 The circuits are verified by ngspice simulations, see [simulation.md](simulation.md).
 
 ## Overview
