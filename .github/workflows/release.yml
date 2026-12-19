@@ -19,11 +19,14 @@ permissions:
 
 # Only the newest commit on main is published. GitHub refuses (403) to let the workflow
 # token create a tag on an older commit once main has moved on with workflow changes
-# (that would need the "workflows" permission). A newer push therefore cancels the
-# running release; its version number still counts the skipped commits.
+# (that would need the "workflows" permission), so the job checks right before
+# publishing whether its commit is still the head of main and skips otherwise.
+# All release runs (main and tags) share one group and never cancel a running one,
+# so an upload is never interrupted; GitHub drops queued runs that a newer one replaces.
+# Version numbers still count the skipped commits.
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: true
+  group: release
+  cancel-in-progress: false
 
 defaults:
   run:
