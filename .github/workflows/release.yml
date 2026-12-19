@@ -36,7 +36,7 @@ jobs:
           fetch-depth: 0  # semantic-version reads the history since the last tag
       - id: semver
         if: github.ref_type != 'tag'
-        uses: paulhatch/semantic-version@v6
+        uses: paulhatch/semantic-version@5ae1354e589c5a67345fb2c6e65b025ff676d7c7 # v6
         with:
           tag_prefix: "v"
           version_format: "${major}.${minor}.${patch}"
@@ -55,7 +55,7 @@ jobs:
           if ! [[ "$tag" =~ ^v[0-9A-Za-z.+-]+$ ]]; then echo "unexpected tag: $tag" >&2; exit 1; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Release $tag"
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.15"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -83,7 +83,7 @@ jobs:
             0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
             0x10000 "$b/firmware.bin"
           cd "$out" && sha256sum * > SHA256SUMS
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
