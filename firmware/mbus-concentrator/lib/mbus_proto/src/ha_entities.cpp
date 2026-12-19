@@ -25,7 +25,7 @@ const Kind KINDS[] = {
     {0xFB, 0x00, 0x01, 2, 1, "energy", "Energy", "energy", "kWh", "total_increasing"},
     {0, 0x08, 0x0F, -9, 1, "energy_gj", "Energy", "energy", "GJ", "total_increasing"},
     {0xFB, 0x08, 0x09, -1, 1, "energy_gj", "Energy", "energy", "GJ", "total_increasing"},
-    {0, 0x10, 0x17, -6, 1, "volume", "Volume", "water", "m\xC2\xB3", "total_increasing"},
+    {0, 0x10, 0x17, -6, 1, "volume", "Volume", "volume", "m\xC2\xB3", "total_increasing"},
     {0, 0x28, 0x2F, -6, 1, "power", "Power", "power", "kW", "measurement"},
     {0, 0x30, 0x37, 0, 1 / 3.6e6, "power", "Power", "power", "kW", "measurement"},
     {0, 0x38, 0x3F, -6, 1, "flow", "Volume flow", "volume_flow_rate", "m\xC2\xB3/h", "measurement"},
