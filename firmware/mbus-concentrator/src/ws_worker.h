@@ -14,7 +14,8 @@ function again(){setState('closed');setTimeout(connect,retry);retry=Math.min(ret
 async function connect(){setState('connecting');let j;
  try{const r=await fetch('/api/live',{cache:'no-store'});if(!r.ok)throw new Error(r.status);j=await r.json()}catch(e){return again()}
  const q=[];if(j.ticket)q.push('t='+j.ticket);if(boot)q.push('b='+boot,'s='+next);
- const ws=new WebSocket('ws://'+location.hostname+':'+j.port+'/'+(q.length?'?'+q.join('&'):''));
+ // same scheme as the page: wss behind an HTTPS reverse proxy, plain on the LAN (the ESP has no TLS)
+ const ws=new WebSocket(location.protocol.replace('http','ws')+'//'+location.hostname+':'+j.port+'/'+(q.length?'?'+q.join('&'):''));
  ws.onopen=()=>{retry=1000;setState('open')};
  ws.onclose=again;
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}

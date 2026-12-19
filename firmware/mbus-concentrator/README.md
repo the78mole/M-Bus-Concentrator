@@ -223,7 +223,7 @@ The connection is plain HTTP, so the password can be sniffed on the WLAN.
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
 | GET | `/api/log?since=<offset>` | log text after byte offset `since` from a ~6 kB RAM ring buffer (`next`, `lost`, `text`); fallback for the Log tab when the live channel is down. Everything the firmware writes to the serial port also lands there |
 | GET | `/api/live` | where to open the live WebSocket: `{"port":81}`, plus a one-time `ticket` (valid 30 s) while a password is set |
-| WS | `ws://<host>:81/?t=<ticket>` | live channel: pushes `hello` (boot id), `status` (right after each meter read, scan or overload change, otherwise every 10 s; the UI counts uptime and the next-poll countdown down locally in between) and `log` (new log text, batched every 250 ms). At most 3 browsers at once |
+| WS | port 81, `/?t=<ticket>` | live channel (WebSocket, same scheme as the page): pushes `hello` (boot id), `status` (right after each meter read, scan or overload change, otherwise every 10 s; the UI counts uptime and the next-poll countdown down locally in between) and `log` (new log text, batched every 250 ms). At most 3 browsers at once |
 | POST | `/api/poll` | poll all meters now |
 | POST | `/api/ota` | multipart upload of `firmware.bin` into the inactive OTA slot, reboots on success; optional `?sha256=<hex or sha256:hex>`: the image must match |
 | POST | `/api/ota/url` | `{"url":"http://…","sha256":"…"}`: device downloads and installs the firmware (plain HTTP only; `sha256` optional) |
