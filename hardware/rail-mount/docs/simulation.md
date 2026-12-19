@@ -12,6 +12,7 @@ All sources are in [`../simulation/`](../simulation/):
 | [`run.py`](../simulation/run.py) | generates the testbenches, runs ngspice, measures and plots |
 | `cir/*.cir` | generated testbenches (one per case, can be run alone: `cd cir && ngspice <file>.cir`) |
 | [`results.md`](../simulation/results.md) | complete table of all measured cases |
+| [`schematics.py`](../simulation/schematics.py) | draws the simplified schematics below (schemdraw, IEC symbols) |
 
 Run everything (about 1 minute):
 
@@ -19,6 +20,7 @@ Run everything (about 1 minute):
 sudo apt install ngspice python3-matplotlib python3-numpy
 cd hardware/rail-mount/simulation
 python3 run.py
+pip install schemdraw && python3 schematics.py   # only after changes to the schematics
 ```
 
 ## Models
@@ -61,6 +63,33 @@ flowchart LR
 
 `MASTER_ORIG` in `models.lib` is the original Uni Paderborn stage (PNP follower only, 39k/22k divider) with the
 first draft's measurement parts; it is kept for comparison.
+
+### Simplified schematics
+
+The schematics show the circuits as they are modelled; reference designators are those of the KiCad schematic.
+
+**Master transmitter (as built):** BC817 level shifter, 13 V zener for the space level, complementary emitter
+follower MJD45H11/BCX56 on MBus−, MBus+ through shunt, pulse resistor and PTC.
+
+![Master transmitter](img/sch-master.svg)
+
+**Original Uni Paderborn stage (`MASTER_ORIG`):** PNP follower only, 39k/22k divider, 10 Ω shunt and 50 mA PTC.
+
+![Original stage](img/sch-master-orig.svg)
+
+**Receiver and current measurement:** INA168 with input clamp (R37, D9/D10) and output clamp (D6), comparator
+TLV7031 with the PWM threshold from IO40, ADC channel CH3.
+
+![Receiver](img/sch-receiver.svg)
+
+**Slave model:** protection resistors, polarity-free bridge, quiescent current I_Q, modulation current I_MOD and a
+receiver that compares the bus voltage with its peak value minus 6.85 V.
+
+![Slave](img/sch-slave.svg)
+
+**Cable model:** five equal RLC sections per cable.
+
+![Cable](img/sch-cable.svg)
 
 ## 1. DC levels
 
