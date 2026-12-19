@@ -161,7 +161,8 @@ into `config` automatically. After that, updates go over the network:
   the web server. So after every release change `.github/workflows/pages.yml`
   redeploys GitHub Pages (source: GitHub Actions) with the images of all releases
   (triggered via `workflow_run`, so it only runs once it is on the default branch). Every push to `main` is
-  a release (`.github/workflows/release.yml`); the version comes from the commit
+  a release (`.github/workflows/release.yml`; when several pushes arrive while a
+  release builds, only the newest is published, the numbering still counts all); the version comes from the commit
   messages via `paulhatch/semantic-version`: each commit bumps the patch level,
   `feat:`/`fix:`/`refactor:`/`perf:` (optionally with a scope) the minor level, any
   type with `!` (`feat!:`, `fix(ota)!:`) the major level. The firmware gets the
