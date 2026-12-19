@@ -55,6 +55,9 @@ size_t meterCount();
 // One meter of /api/readings (decoded on demand from the stored raw frames).
 bool readingJson(size_t index, JsonDocument &doc);
 String statusJson();
+// Changes whenever a meter read completes or polling/scanning/overload switch, so
+// pushers can send the status right away instead of waiting for the next tick.
+uint32_t stateVersion();
 
 bool overload();
 }  // namespace app

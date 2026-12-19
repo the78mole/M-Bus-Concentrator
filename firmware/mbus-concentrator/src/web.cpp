@@ -9,6 +9,7 @@
 #include <lwip/sockets.h>
 
 #include "dlog.h"
+#include "live.h"
 #include "wifi_setup.h"
 
 #include "app.h"
@@ -18,6 +19,7 @@
 #include "url_ota.h"
 #include "ntp_client.h"
 #include "web_ui_gz.h"
+#include "ws_worker.h"
 
 namespace web {
 
@@ -240,6 +242,19 @@ void begin() {
     sendJson(s);
   });
   server.on("/api/readings", HTTP_GET, handleReadings);
+  // where to open the live WebSocket; with a password set, plus a one-time ticket
+  server.on("/api/live", HTTP_GET, [] {
+    JsonDocument d;
+    d["port"] = live::PORT;
+    if (auth::enabled()) d["ticket"] = live::newTicket();
+    String s;
+    serializeJson(d, s);
+    sendJson(s);
+  });
+  server.on("/ws.js", HTTP_GET, [] {
+    server.sendHeader("Cache-Control", "no-cache");
+    server.send_P(200, "text/javascript", WS_WORKER_JS);
+  });
   server.on("/api/log", HTTP_GET, [] {
     uint32_t next;
     bool lost;
@@ -285,6 +300,7 @@ void begin() {
   });
   server.onNotFound([] { sendError("not found", 404); });
   server.begin();
+  live::begin();
 }
 
 #ifndef RELEASE_BUILD
@@ -304,6 +320,7 @@ static void idleProbe() {
 
 void loop() {
   server.handleClient();
+  live::loop();
 #ifndef RELEASE_BUILD
   idleProbe();
 #endif

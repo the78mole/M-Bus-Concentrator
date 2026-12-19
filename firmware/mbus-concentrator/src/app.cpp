@@ -453,6 +453,10 @@ bool readingJson(size_t i, JsonDocument &doc) {
   return true;
 }
 
+uint32_t stateVersion() {
+  return (g_pollSeq << 3) | (polling ? 1 : 0) | (scanRunning || scanRequested ? 2 : 0) | (overload() ? 4 : 0);
+}
+
 String statusJson() {
   JsonDocument doc;
   doc["version"] = FW_VERSION;

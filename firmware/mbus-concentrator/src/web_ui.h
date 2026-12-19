@@ -146,8 +146,8 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  otaHint:'Die Firmware (Release-Asset bzw. <code>firmware.bin</code> aus <code>.pio/build/&lt;env&gt;/</code>) wird in den zweiten Firmware-Slot geschrieben. Erst wenn sie vollständig und gültig ist, startet das Gerät damit neu; sonst läuft die bisherige Firmware weiter. Die Konfiguration bleibt erhalten.',
  device:'Gerät',language:'Sprache',langAuto:'Automatisch (Browser)',reboot:'Neu starten',rebootHint:'Der Verlauf der Diagramme liegt im Browser und bleibt beim Neustart erhalten.',
  tabLog:'Log',logHead:'Log-Meldungen',logFilterPh:'Filter, z. B. poll: oder wifi:',logAuto:'Automatisch scrollen',logPause:'Anhalten',logResume:'Fortsetzen',logClear:'Leeren',logSave:'Als .txt speichern',
- logLost:'… ältere Meldungen verloren (Puffer übergelaufen)',logRestart:'— Gerät neu gestartet —',logLines:'{0} Zeilen',logPaused:'angehalten',
- logHint:'Das Gerät hält nur die letzten ~6 kB Meldungen. Der Browser holt sie alle 2 s ab und sammelt sie, solange dieser Tab offen ist; „Leeren“ betrifft nur die Anzeige.',
+ logLost:'… ältere Meldungen verloren (Puffer übergelaufen)',liveOn:'live',liveOff:'Abfrage alle 2 s (keine Live-Verbindung)',logRestart:'— Gerät neu gestartet —',logLines:'{0} Zeilen',logPaused:'angehalten',
+ logHint:'Das Gerät hält nur die letzten ~6 kB Meldungen und schickt neue sofort über die Live-Verbindung (ein WebSocket pro Browser, alle Tabs teilen ihn). Der Browser sammelt sie, solange die Seite offen ist; „Leeren“ betrifft nur die Anzeige.',
  overload:'ÜBERLAST',scanRunning:'Scan läuft',pollRunning:'Abfrage läuft',running:'läuft',notSynced:'nicht synchronisiert',noConn:'keine Verbindung',
  duty:'{0} % (Abfragelauf Ø {1} s, zuletzt {2} s, {3})',run1:'1 Lauf',runN:'{0} Läufe',noRun:'noch kein Abfragelauf',
  ovlOn:'aktiv – Bus überlastet oder Kurzschluss',ovlOff:'inaktiv (ok)',free:'frei',of:'von',chanN:', Kanal {0}',
@@ -187,8 +187,8 @@ en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'
  otaHint:'The firmware (release asset or <code>firmware.bin</code> from <code>.pio/build/&lt;env&gt;/</code>) is written to the second firmware slot. The device only restarts with it once it is complete and valid; otherwise the current firmware keeps running. The configuration is kept.',
  device:'Device',language:'Language',langAuto:'Automatic (browser)',reboot:'Restart',rebootHint:'The chart history lives in the browser and survives a restart.',
  tabLog:'Log',logHead:'Log messages',logFilterPh:'Filter, e.g. poll: or wifi:',logAuto:'Auto-scroll',logPause:'Pause',logResume:'Resume',logClear:'Clear',logSave:'Save as .txt',
- logLost:'… older messages lost (buffer overflow)',logRestart:'— device restarted —',logLines:'{0} lines',logPaused:'paused',
- logHint:'The device keeps only the last ~6 kB of messages. The browser fetches them every 2 s and collects them while this tab is open; “Clear” only affects the view.',
+ logLost:'… older messages lost (buffer overflow)',liveOn:'live',liveOff:'polling every 2 s (no live connection)',logRestart:'— device restarted —',logLines:'{0} lines',logPaused:'paused',
+ logHint:'The device keeps only the last ~6 kB of messages and pushes new ones right away over the live connection (one WebSocket per browser, shared by all tabs). The browser collects them while the page is open; “Clear” only affects the view.',
  overload:'OVERLOAD',scanRunning:'scanning',pollRunning:'polling',running:'running',notSynced:'not synchronised',noConn:'no connection',
  duty:'{0} % (poll run avg {1} s, last {2} s, {3})',run1:'1 run',runN:'{0} runs',noRun:'no poll run yet',
  ovlOn:'active – bus overloaded or short circuit',ovlOff:'inactive (ok)',free:'free',of:'of',chanN:', channel {0}',
@@ -246,12 +246,13 @@ function ntpText(n){if(!n)return '–';if(!n.synced)return n.error?t('ntpNoAnswe
  if(n.error)s+=t('ntpGwFail',n.error);return s}
 // ---- tabs
 function showTab(t){if(!$('t-'+t))t='overview';document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('act',e.id=='t-'+t));
- document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll();if(t=='log')setTimeout(pollLog)}
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll();if(t=='log')setTimeout(()=>{renderLog();pollLog()})}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 
 // ---- status / overview
-async function loadStatus(){try{status=await api('status');
+async function loadStatus(){try{await applyStatus(await api('status'))}catch(e){$('sBus').textContent=t('noConn');$('sBus').className='err'}}
+async function applyStatus(st){status=st;
  $('sBus').textContent=status.overload?t('overload'):(status.scanning?t('scanRunning'):status.polling?t('pollRunning'):'ok');$('sBus').className=status.overload?'err':'';
  $('sNext').textContent=status.polling?t('running'):dur(status.nextPoll);$('iVer').textContent=status.version;$('iUp').textContent=dur(status.uptime);
  $('iTime').textContent=status.time?new Date(status.time*1000).toLocaleString(loc()):t('notSynced');
@@ -259,7 +260,7 @@ async function loadStatus(){try{status=await api('status');
  $('iMeters').textContent=status.meters;$('iInt').textContent=dur(status.interval);
  const bus=status.bus;$('iDuty').textContent=bus?t('duty',n1(bus.dutyPct),n1(bus.avgRunMs/1000),n1(bus.lastRunMs/1000),bus.runs==1?t('run1'):t('runN',bus.runs)):t('noRun');
  $('iOvl').textContent=status.overload?t('ovlOn'):t('ovlOff');$('iOvl').className=status.overload?'err':'ok';
- if(status.seq!==lastSeq){lastSeq=status.seq;await loadReadings()}}catch(e){$('sBus').textContent=t('noConn');$('sBus').className='err'}}
+ if(status.seq!==lastSeq){lastSeq=status.seq;await loadReadings()}}
 async function loadInfo(){try{const i=await api('info');$('sWifi').textContent=i.ssid+' ('+i.rssi+' dBm)';
  $('iChip').textContent=i.chip+' Rev. '+i.chipRev+', '+i.cpuMHz+' MHz';$('iFlash').textContent=bytes(i.flash)+', Firmware '+bytes(i.sketch)+' ('+t('free')+' '+bytes(i.sketchFree)+')';
  $('iRam').textContent='Heap '+bytes(status.heap||0)+' '+t('of')+' '+bytes(i.heapSize)+(i.psram?', PSRAM '+bytes(i.psramFree)+' '+t('of')+' '+bytes(i.psram):'');
@@ -463,13 +464,13 @@ applyI18n();
 
 showTab(location.hash.slice(1)||'overview');
 loadStatus().then(loadInfo).then(loadAps).then(loadReleases);loadCfg();pollScan();
-setInterval(()=>{if(!document.hidden)loadStatus()},3000);setInterval(loadInfo,30000);
+setInterval(()=>{if(!document.hidden&&liveState!='open')loadStatus()},3000);  // fallback while the live channel is downsetInterval(loadInfo,30000);
 setInterval(()=>{if(!document.hidden&&readingsList.length)renderMeters()},30000);
 // ---- log terminal: the device keeps a small ring buffer, the browser collects the lines
 const LOG_MAX=3000;let logLines=[],logNext=0,logPaused=false,logBusy=false;
 const logActive=()=>$('t-log').classList.contains('act')&&!document.hidden&&!logPaused;
 function logAdd(text,cls){logLines.push({text,cls});if(logLines.length>LOG_MAX)logLines.splice(0,logLines.length-LOG_MAX)}
-async function pollLog(){if(logBusy||!logActive())return;logBusy=true;
+async function pollLog(){if(logBusy||!logActive()||liveState!='closed')return;logBusy=true;
  try{const r=await api('log?since='+logNext);
   if(logNext&&r.next<logNext)logAdd(t('logRestart'),'m');else if(r.lost&&logLines.length)logAdd(t('logLost'),'m');
   logNext=r.next;const ls=r.text.split('\n');if(ls[ls.length-1]=='')ls.pop();
@@ -478,13 +479,26 @@ async function pollLog(){if(logBusy||!logActive())return;logBusy=true;
 function renderLog(){const f=$('logFilter').value.trim().toLowerCase(),o=$('logOut');
  const shown=f?logLines.filter(l=>l.text.toLowerCase().includes(f)):logLines;
  o.innerHTML=shown.map(l=>l.cls?'<span class="'+l.cls+'">'+esc(l.text)+'</span>':esc(l.text)).join('\n');
- $('logMsg').textContent=t('logLines',shown.length)+(logPaused?' · '+t('logPaused'):'');if($('logAuto').checked)o.scrollTop=o.scrollHeight}
+ $('logMsg').textContent=t('logLines',shown.length)+' · '+t(liveState=='open'?'liveOn':'liveOff')+(logPaused?' · '+t('logPaused'):'');if($('logAuto').checked)o.scrollTop=o.scrollHeight}
 function logPauseBtn(){$('bLogPause').textContent=t(logPaused?'logResume':'logPause')}
-$('bLogPause').onclick=()=>{logPaused=!logPaused;logPauseBtn();renderLog();pollLog()};
+$('bLogPause').onclick=()=>{logPaused=!logPaused;logPauseBtn();if(!logPaused){const h=logHeld;logHeld=[];h.forEach(onLive)}renderLog();pollLog()};
 $('bLogClear').onclick=()=>{logLines=[];renderLog()};
 $('logFilter').oninput=renderLog;$('logAuto').onchange=renderLog;
 $('bLogSave').onclick=()=>{const a=document.createElement('a'),d=new Date(),p=n=>String(n).padStart(2,'0');
  a.href=URL.createObjectURL(new Blob([logLines.map(l=>l.text).join('\n')+'\n'],{type:'text/plain'}));
  a.download='mbus-log-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.txt';a.click();URL.revokeObjectURL(a.href)};
-logPauseBtn();setInterval(pollLog,2000);
+logPauseBtn();setInterval(pollLog,2000);  // fallback while the live channel is down
+// ---- live channel: log lines and status are pushed over one WebSocket per browser,
+// shared by all tabs through a SharedWorker (/ws.js); REST polling above is only the fallback
+let liveState=window.Worker?'connecting':'closed',logHeld=[];
+function logText(text){const ls=text.split('\n');if(ls[ls.length-1]=='')ls.pop();
+ ls.forEach(l=>logAdd(l,/error|fail|timeout|lost|refus|mismatch|blocked|unreachable/i.test(l)?'e':''))}
+function onLive(m){
+ if(m.t=='state'){liveState=m.state;if($('t-log').classList.contains('act'))renderLog();return}
+ if(m.t=='status'){applyStatus(m.status).catch(()=>{});return}
+ if(m.t=='mark'||m.t=='log'){if(logPaused){logHeld.push(m);return}
+  if(m.t=='mark')logAdd(t(m.k),'m');else{logText(m.text);logNext=m.next}
+  if($('t-log').classList.contains('act'))renderLog()}}
+try{const port=window.SharedWorker?new SharedWorker('/ws.js').port:new Worker('/ws.js');
+ port.onmessage=e=>onLive(e.data);if(port.start)port.start();addEventListener('pagehide',()=>port.postMessage('bye'))}catch(e){}
 </script></body></html>)HTML";

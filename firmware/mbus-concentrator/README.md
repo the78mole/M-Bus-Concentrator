@@ -135,6 +135,19 @@ every poll the page stores the current (storage 0) variable values
 volume) of each meter, keeps the last hour and persists it in `localStorage`.
 Values are only collected while the page is open.
 
+### Live channel (WebSocket)
+
+The page does not poll. One WebSocket per browser (port 81, `src/live.cpp`,
+[arduinoWebSockets](https://github.com/Links2004/arduinoWebSockets)) pushes the
+status and the log; all open tabs share it through a SharedWorker (`/ws.js`), so
+the device keeps one socket per browser (browsers without SharedWorker open one per
+tab). A status with a new `seq` makes the page fetch `/api/readings`, which feeds
+the charts; the readings stay on REST because one full set is ~15 kB of JSON. If
+the socket is down, the page falls back to polling `/api/status` and `/api/log`
+and reconnects with backoff. With a password set, the browser first gets a
+one-time ticket from `/api/live` (Basic Auth does not reach a WebSocket on another
+port).
+
 ### Languages
 
 The web UI is German and English. It follows the browser language when it is one
@@ -197,7 +210,9 @@ The connection is plain HTTP, so the password can be sniffed on the WLAN.
 | GET | `/api/status` | uptime, overload, scan/poll state, seconds until next poll, time and NTP state |
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
-| GET | `/api/log?since=<offset>` | log text after byte offset `since` from a ~6 kB RAM ring buffer (`next`, `lost`, `text`); the web UI's Log tab polls it every 2 s. Everything the firmware writes to the serial port also lands there |
+| GET | `/api/log?since=<offset>` | log text after byte offset `since` from a ~6 kB RAM ring buffer (`next`, `lost`, `text`); fallback for the Log tab when the live channel is down. Everything the firmware writes to the serial port also lands there |
+| GET | `/api/live` | where to open the live WebSocket: `{"port":81}`, plus a one-time `ticket` (valid 30 s) while a password is set |
+| WS | `ws://<host>:81/?t=<ticket>` | live channel: pushes `hello` (boot id), `status` (every 2 s and right after each meter read, scan or overload change) and `log` (new log text, batched every 250 ms). At most 3 browsers at once |
 | POST | `/api/poll` | poll all meters now |
 | POST | `/api/ota` | multipart upload of `firmware.bin` into the inactive OTA slot, reboots on success; optional `?sha256=<hex or sha256:hex>`: the image must match |
 | POST | `/api/ota/url` | `{"url":"http://…","sha256":"…"}`: device downloads and installs the firmware (plain HTTP only; `sha256` optional) |
