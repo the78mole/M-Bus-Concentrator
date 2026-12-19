@@ -55,7 +55,10 @@ bool runInWorker(void (*fn)());
 size_t meterCount();
 // Copy of the last successful read of meter index (raw long frames). false if none.
 // seq increases with every stored read, so callers can tell new reads apart.
-bool lastRaw(size_t index, std::vector<uint8_t> &raw, time_t &atEpoch, uint32_t &seq);
+bool lastRaw(size_t index, std::vector<uint8_t> &raw, time_t &atEpoch, uint32_t &seq, String *name = nullptr);
+// Poll sequence of the meter's last good reading (0: none) and its configured name,
+// without copying the frames.
+uint32_t lastSeq(size_t index, String *name = nullptr);
 // One meter of /api/readings (decoded on demand from the stored raw frames).
 bool readingJson(size_t index, JsonDocument &doc);
 String statusJson();

@@ -229,7 +229,7 @@ The connection is plain HTTP, so the password can be sniffed on the WLAN.
 | POST | `/api/ota/url` | `{"url":"http://…","sha256":"…"}`: device downloads and installs the firmware (plain HTTP only; `sha256` optional) |
 | GET | `/api/ota/url` | download state: `state` (idle/download/done/error), `done`, `total`, `error` |
 | GET | `/api/mqtt` | MQTT settings (without the password: `hasPassword`) and connection state |
-| POST | `/api/mqtt` | changes MQTT settings: any of `enabled`, `host`, `port`, `user`, `password` (empty keeps it), `clientId`, `baseTopic`, `retain` |
+| POST | `/api/mqtt` | changes MQTT settings: any of `enabled`, `host`, `port`, `user`, `password` (empty keeps it), `clientId`, `baseTopic`, `retain`, `discovery`, `discoveryPrefix` |
 | POST | `/api/auth` | `{"password":"…"}` sets the web UI password (empty = no protection), `{"publicRead":true}` leaves status/readings readable without it |
 | GET | `/api/wifi/aps` | APs with the configured SSID from the last scan (BSSID, channel, RSSI, connected) |
 | POST | `/api/wifi/aps` | scan for APs in the background (~2–3 s, briefly disturbs WiFi) |
@@ -283,6 +283,30 @@ in 512-byte chunks instead of being built in RAM. Plain TCP only: a TLS session 
 about 40 kB RAM, which this board does not have to spare. Settings are in the web UI
 (Settings, MQTT); dev builds take `MQTT_*` from `.env` as defaults until settings are
 saved on the device. The password is write-only in the API.
+
+### Home Assistant discovery
+
+With "Home Assistant discovery" ticked (default on, prefix `homeassistant`), the device
+announces itself and every meter as retained MQTT discovery configs:
+
+| Config topic | Entity |
+|---|---|
+| `<prefix>/binary_sensor/mbus_concentrator_<client id>/status/config` | concentrator connectivity (from `<client id>/status`) |
+| `<prefix>/sensor/mbus_<secondary address>/<key>/config` | one sensor per measured value of a meter |
+
+Each meter becomes its own device (name from the web UI, manufacturer, model and
+serial number from the telegram) linked to the concentrator via `via_device`. Keys are
+picked from the instantaneous, storage-0, untariffed records of the telegram:
+`energy` (kWh, or `energy_gj` for GJ meters), `volume`, `power`, `flow`, `flow_temp`,
+`return_temp`, `ext_temp`, `temp_diff` and `pressure`. The state topic is the reading
+topic itself; a value template picks the record by its unit text and applies the
+scale (e.g. `* 0.1` for `1e-1 deg C`), so the payload stays unchanged for existing
+libmbus consumers. Configs are sent once per connection, and again when a meter's
+name or its set of values changes; a failed announcement is retried every 30 s.
+Switching discovery off, or changing its prefix or the client id, publishes empty
+configs for the concentrator and the meters known at that moment, so HA removes them.
+A meter deleted from the configuration keeps its HA device until you delete it in HA.
+`lib/mbus_proto/src/ha_entities.cpp` holds the mapping table.
 
 ## LED
 

@@ -584,6 +584,9 @@ bool parse(const uint8_t *raw, size_t len, Header &h, const std::function<void(c
       Record out;
       out.id = recordId++;
       out.frame = fno;
+      out.dif = r.dif;
+      out.vif = r.vib.vif;
+      out.vife0 = r.vib.vife.empty() ? 0 : r.vib.vife[0];
       if (r.dif == 0x0F || r.dif == 0x1F) {
         out.function = r.dif == 0x0F ? "Manufacturer specific" : "More records follow";
         out.value = binDec(r.data, r.len);
