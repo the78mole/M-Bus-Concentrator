@@ -35,10 +35,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p site/fw
-          for tag in $(gh release list --limit 100 --exclude-drafts --json tagName --jq '.[].tagName'); do
-            gh release download "$tag" --dir site/fw --pattern 'mbus-concentrator-*.bin' --clobber || true
+          # the newest 50 releases, as many as the web UI lists (api.github.com …/releases?per_page=50)
+          for tag in $(gh release list --limit 50 --exclude-drafts --json tagName --jq '.[].tagName'); do
+            names=$(gh release view "$tag" --json assets \
+              --jq '.assets[].name | select(test("^mbus-concentrator-.*\\.bin$")) | select(contains("factory") | not)')
+            for n in $names; do  # a failed download fails the deployment instead of leaving a 404
+              gh release download "$tag" --dir site/fw --pattern "$n" --clobber
+            done
           done
-          rm -f site/fw/*factory*
           ls -l site/fw
           printf '<!doctype html><meta charset="utf-8"><title>M-Bus concentrator firmware</title><h1>Firmware images</h1><p>For the update in the device web UI.</p><ul>\n' > site/index.html
           for f in site/fw/*.bin; do [ -e "$f" ] && n=$(basename "$f") && printf '<li><a href="fw/%s">%s</a></li>\n' "$n" "$n" >> site/index.html; done

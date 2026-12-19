@@ -27,6 +27,8 @@ defaults:
 
 jobs:
   release:
+    # manual runs only from main; tags are released as pushed
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -44,8 +46,13 @@ jobs:
       - name: Version
         id: version
         working-directory: .
+        env:  # data via env, never interpolated into the script
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SEMVER: ${{ steps.semver.outputs.version }}
         run: |
-          if [ "${{ github.ref_type }}" = tag ]; then tag="${{ github.ref_name }}"; else tag="v${{ steps.semver.outputs.version }}"; fi
+          if [ "$REF_TYPE" = tag ]; then tag="$REF_NAME"; else tag="v$SEMVER"; fi
+          if ! [[ "$tag" =~ ^v[0-9A-Za-z.+-]+$ ]]; then echo "unexpected tag: $tag" >&2; exit 1; fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Release $tag"
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -62,10 +69,12 @@ jobs:
           FW_VERSION: ${{ steps.version.outputs.tag }}
         run: pio run -e release
       - name: Collect assets
+        env:
+          v: ${{ steps.version.outputs.tag }}
         run: |
           set -e
           out="$GITHUB_WORKSPACE/dist"; mkdir -p "$out"
-          b=.pio/build/release; v="${{ steps.version.outputs.tag }}"
+          b=.pio/build/release
           # app image for OTA (web UI / GitHub update)
           cp "$b/firmware.bin" "$out/mbus-concentrator-$v.bin"
           # complete image (bootloader, partitions, app) for a USB flash at offset 0x0
