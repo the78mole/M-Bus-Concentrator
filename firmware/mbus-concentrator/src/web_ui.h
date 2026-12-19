@@ -43,13 +43,14 @@ a{color:var(--acc)}details{margin-top:.6rem}summary{cursor:pointer;color:var(--m
 .ch canvas{height:170px!important}.lg{display:inline-flex;align-items:center;gap:.3rem;margin-left:.7rem;font-weight:400;color:var(--mut)}.lg i{width:12px;height:2px;display:inline-block}
 .ch{position:relative}.ch h4{margin:0 0 .2rem;font-size:.85rem;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:.5rem;height:1.3rem;line-height:1.3rem;white-space:nowrap;overflow:hidden}
 .ch h4 span{font-weight:400;color:var(--mut)}.ch canvas{width:100%;height:140px;display:block}
+.term{background:#0d1117;color:#c9d1d9;font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace;height:62vh;overflow:auto;margin:0;padding:.6rem .8rem;border-radius:8px;white-space:pre-wrap;word-break:break-word}.term .e{color:#ff7b72}.term .m{color:#8b949e;font-style:italic}
 .tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:.25rem .5rem;font-size:.8rem;box-shadow:0 2px 8px #0002;white-space:nowrap;display:none}
 </style></head><body>
 <header><div class="top"><h1>M-Bus Concentrator</h1>
 <span class="pill"><span data-t="hBus"></span> <b id="sBus">–</b></span>
 <span class="pill"><span data-t="hNext"></span> <b id="sNext">–</b></span>
 <span class="pill"><span data-t="hWifi"></span> <b id="sWifi">–</b></span></div>
-<nav><button data-tab="overview" data-t="tabOverview"></button><button data-tab="bus" data-t="tabBus"></button><button data-tab="settings" data-t="tabSettings"></button></nav></header>
+<nav><button data-tab="overview" data-t="tabOverview"></button><button data-tab="bus" data-t="tabBus"></button><button data-tab="settings" data-t="tabSettings"></button><button data-tab="log" data-t="tabLog"></button></nav></header>
 <main>
 <div class="tab" id="t-overview"><div class="cards">
 <section><h2 data-t="hw"></h2><table class="kv"><tbody>
@@ -104,6 +105,13 @@ a{color:var(--acc)}details{margin-top:.6rem}summary{cursor:pointer;color:var(--m
 <div class="row"><label><input type="checkbox" id="ntpGw"> <span data-t="ntpGw"></span></label></div>
 <div class="row"><span data-t="ntpServer"></span> <input id="ntp" placeholder="pool.ntp.org" style="width:14rem"> <button id="bNtp" class="sec" data-t="ntpSync"></button><span id="ntpMsg" class="mut"></span></div>
 <div class="mut" style="font-size:.85rem" data-t="ntpHint"></div></section>
+<section><h2>MQTT</h2>
+<div class="row"><label><input type="checkbox" id="mqOn"> <span data-t="mqOn"></span></label> <b id="mqState"></b></div>
+<div class="row"><span data-t="mqHost"></span> <input id="mqHost" placeholder="mqtt.local" style="width:14rem"> <span>Port</span> <input id="mqPort" type="number" min="1" max="65535" style="width:6rem"></div>
+<div class="row"><span data-t="mqUser"></span> <input id="mqUser" autocomplete="off" style="width:10rem"> <span data-t="mqPass"></span> <input id="mqPass" type="password" autocomplete="new-password" style="width:10rem"></div>
+<div class="row"><span data-t="mqBase"></span> <input id="mqBase" placeholder="mbusmeters" style="width:12rem"> <span data-t="mqCid"></span> <input id="mqCid" style="width:12rem"> <label><input type="checkbox" id="mqRetain"> Retain</label></div>
+<div class="row"><button id="bMq" data-t="save"></button><span id="mqMsg" class="mut"></span></div>
+<div class="mut" style="font-size:.85rem" id="mqHint"></div></section>
 <section><h2 data-t="access"></h2><p><span data-t="state"></span> <b id="authState">–</b></p>
 <div class="row"><input type="password" id="pw1" data-tp="pwNew" autocomplete="new-password"><input type="password" id="pw2" data-tp="pwRepeat" autocomplete="new-password">
 <button id="bPw" data-t="pwSet"></button><button id="bPwOff" class="sec" data-t="pwOff"></button></div>
@@ -121,9 +129,13 @@ a{color:var(--acc)}details{margin-top:.6rem}summary{cursor:pointer;color:var(--m
 <div class="mut" style="font-size:.85rem" data-th="otaHint"></div></section>
 <section><h2 data-t="device"></h2><div class="row"><span data-t="language"></span> <select id="lang"></select></div>
 <div class="row"><button id="bReboot" class="sec" data-t="reboot"></button><span class="mut" style="font-size:.85rem" data-t="rebootHint"></span></div></section></div>
+<div class="tab" id="t-log"><section><h2 data-t="logHead"></h2>
+<div class="row"><input id="logFilter" data-tp="logFilterPh" style="flex:1;min-width:12rem"><label><input type="checkbox" id="logAuto" checked> <span data-t="logAuto"></span></label>
+<button id="bLogPause" class="sec"></button><button id="bLogClear" class="sec" data-t="logClear"></button><button id="bLogSave" class="sec" data-t="logSave"></button><span id="logMsg" class="mut"></span></div>
+<pre id="logOut" class="term"></pre><p class="mut" style="font-size:.85rem;margin-bottom:0" data-t="logHint"></p></section></div>
 </main>
 <script>
-const $=id=>document.getElementById(id);let cfg={interval:900,meters:[]},status={},lastSeq=-1,readingsList=[];
+const $=id=>document.getElementById(id);let cfg={interval:900,meters:[]},status={},statusAt=0,lastSeq=-1,readingsList=[];
 // ---- i18n: browser language if available, else English; choice kept in localStorage
 const L={
 de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht',tabBus:'Bus-Teilnehmer',tabSettings:'Einstellungen',
@@ -134,12 +146,18 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  meters:'Zähler',pollNow:'Jetzt abfragen',polling:'Abfrage',seconds:'Sekunden',address:'Adresse',addManual:'Zähler manuell hinzufügen',save:'Speichern',
  busScan:'Bus-Scan',primaryAddrs:'Primäradressen',secondaryAddrs:'Sekundäradressen',addresses:'Adressen',to:'bis',baudrate:'Baudrate',scanStart:'Scan starten',stop:'Stopp',
  time:'Uhrzeit',ntpGw:'Zuerst Default-Gateway fragen',ntpServer:'NTP-Server',ntpSync:'Jetzt synchronisieren',
+ mqOn:'MQTT aktiv',mqHost:'Broker',mqUser:'Benutzer',mqPass:'Passwort',mqBase:'Basis-Topic',mqCid:'Client-ID',mqPassKept:'(gespeichert)',
+ mqConn:'verbunden, {0} Nachrichten gesendet',mqLast:', zuletzt {0}',mqOff:'aus',mqDown:'nicht verbunden: {0}',
+ mqHint:'Nach jeder Abfrage geht der Zähler im libmbus-JSON-Format (unskalierte Werte, Skala im Unit-Text) an <code>{0}/&lt;Sekundäradresse&gt;</code>, z. B. <code>{1}</code>. <code>{2}/status</code> meldet online/offline (Last Will), eine Nachricht an <code>{2}/cmd/poll</code> fragt sofort ab. Ohne TLS: nur Port 1883 mit Benutzer und Passwort.',
  ntpHint:'Mit Haken fragt das Gerät zuerst das Default-Gateway und nimmt den NTP-Server nur, wenn das Gateway nicht antwortet. Ohne Haken fragt es nur den NTP-Server. Gespeichert wird mit „Speichern“ oben.',
  access:'Zugangsschutz',state:'Status:',pwNew:'Neues Passwort',pwRepeat:'Wiederholen',pwSet:'Passwort setzen',pwOff:'Schutz entfernen',pubRead:'Status und Messwerte ohne Passwort lesbar (für Home Assistant o. Ä.)',
  pwHint:'Benutzername „admin“. Das Gerät speichert nur einen gesalzenen Hash. Passwort vergessen: BOOT-Taste am Board 5 s gedrückt halten, dann ist der Schutz entfernt. Die Verbindung ist unverschlüsseltes HTTP, das Passwort ist im WLAN also mitlesbar.',
  otaHead:'Firmware-Update',otaRunning:'Laufende Firmware:',otaGo:'Hochladen und neu starten',
  otaHint:'Die Firmware (Release-Asset bzw. <code>firmware.bin</code> aus <code>.pio/build/&lt;env&gt;/</code>) wird in den zweiten Firmware-Slot geschrieben. Erst wenn sie vollständig und gültig ist, startet das Gerät damit neu; sonst läuft die bisherige Firmware weiter. Die Konfiguration bleibt erhalten.',
  device:'Gerät',language:'Sprache',langAuto:'Automatisch (Browser)',reboot:'Neu starten',rebootHint:'Der Verlauf der Diagramme liegt im Browser und bleibt beim Neustart erhalten.',
+ tabLog:'Log',logHead:'Log-Meldungen',logFilterPh:'Filter, z. B. poll: oder wifi:',logAuto:'Automatisch scrollen',logPause:'Anhalten',logResume:'Fortsetzen',logClear:'Leeren',logSave:'Als .txt speichern',
+ logLost:'… ältere Meldungen verloren (Puffer übergelaufen)',liveOn:'live',liveOff:'Abfrage alle 2 s (keine Live-Verbindung)',logRestart:'— Gerät neu gestartet —',logLines:'{0} Zeilen',logPaused:'angehalten',
+ logHint:'Das Gerät hält nur die letzten ~6 kB Meldungen und schickt neue sofort über die Live-Verbindung (ein WebSocket pro Browser, alle Tabs teilen ihn). Der Browser sammelt sie, solange die Seite offen ist; „Leeren“ betrifft nur die Anzeige.',
  overload:'ÜBERLAST',scanRunning:'Scan läuft',pollRunning:'Abfrage läuft',running:'läuft',notSynced:'nicht synchronisiert',noConn:'keine Verbindung',
  duty:'{0} % (Abfragelauf Ø {1} s, zuletzt {2} s, {3})',run1:'1 Lauf',runN:'{0} Läufe',noRun:'noch kein Abfragelauf',
  ovlOn:'aktiv – Bus überlastet oder Kurzschluss',ovlOff:'inaktiv (ok)',free:'frei',of:'von',chanN:', Kanal {0}',
@@ -154,7 +172,7 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  flowReturn:'Vor-/Rücklauf',noData:'keine Daten',now:'jetzt',pollTriggered:'Abfrage angestoßen …',bySecondary:'per Sekundäradresse',remove:'Entfernen',noCfgMeters:'Keine Zähler konfiguriert.',
  unsaved:'Ungespeicherte Änderungen',sent:'Anfrage gesendet.',meterN:'Zähler {0}',savedPolling:'Gespeichert, Abfrage gestartet.',saved:'Gespeichert.',
  pwShort:'Mindestens 6 Zeichen.',pwMismatch:'Die Eingaben stimmen nicht überein.',pwOffQ:'Passwortschutz entfernen?',otaPick:'Bitte zuerst eine .bin-Datei auswählen.',
- otaProgress:'Übertrage … {0} %',otaDone:'Fertig, das Gerät startet neu …',connLost:'Verbindung abgebrochen.',rebootQ:'Gerät neu starten?',
+ otaProgress:'Übertrage … {0} %',otaDone:'Fertig, das Gerät startet neu …',waitBack:'Gerät startet neu, warte auf Antwort … {0} s',connLost:'Verbindung abgebrochen.',rebootQ:'Gerät neu starten?',
  hintPrimary:'Ein einzelner Zähler antwortet immer auf Adresse 254 (Broadcast). Bei mehreren Zählern am Bus braucht jeder eine eigene Primäradresse oder wird per Sekundäradresse abgefragt.',
  hintSecondary:'Die Sekundärsuche grenzt die Ident-Nummern Ziffer für Ziffer ein (Wildcards). Mit „Setzen“ bekommt ein Zähler eine neue Primäradresse; das Gerät prüft sie danach mit einer Abfrage. Es wird die erste markierte Baudrate verwendet.',
  secAddr:'Sekundäradresse',manufacturer:'Hersteller',medium:'Medium',primAddr:'Primäradresse',newAddr:'Neue Adresse',adopt:'Übernehmen',
@@ -172,12 +190,18 @@ en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'
  meters:'Meters',pollNow:'Poll now',polling:'Polling',seconds:'seconds',address:'Address',addManual:'Add meter manually',save:'Save',
  busScan:'Bus scan',primaryAddrs:'Primary addresses',secondaryAddrs:'Secondary addresses',addresses:'Addresses',to:'to',baudrate:'Baud rate',scanStart:'Start scan',stop:'Stop',
  time:'Time',ntpGw:'Ask the default gateway first',ntpServer:'NTP server',ntpSync:'Sync now',
+ mqOn:'MQTT enabled',mqHost:'Broker',mqUser:'User',mqPass:'Password',mqBase:'Base topic',mqCid:'Client ID',mqPassKept:'(stored)',
+ mqConn:'connected, {0} messages sent',mqLast:', last {0}',mqOff:'off',mqDown:'not connected: {0}',
+ mqHint:'After every read the meter is published in libmbus JSON format (unscaled values, scale in the unit text) to <code>{0}/&lt;secondary address&gt;</code>, e.g. <code>{1}</code>. <code>{2}/status</code> reports online/offline (last will); any message to <code>{2}/cmd/poll</code> polls right away. No TLS: plain port 1883 with user and password.',
  ntpHint:'When ticked, the device asks the default gateway first and uses the NTP server only if the gateway does not answer. Otherwise it asks only the NTP server. Stored with “Save” above.',
  access:'Access protection',state:'State:',pwNew:'New password',pwRepeat:'Repeat',pwSet:'Set password',pwOff:'Remove protection',pubRead:'Status and readings readable without password (for Home Assistant etc.)',
  pwHint:'User name “admin”. The device stores only a salted hash. Forgot the password: hold the BOOT button on the board for 5 s to remove the protection. The connection is unencrypted HTTP, so the password can be sniffed on the WiFi.',
  otaHead:'Firmware update',otaRunning:'Running firmware:',otaGo:'Upload and restart',
  otaHint:'The firmware (release asset or <code>firmware.bin</code> from <code>.pio/build/&lt;env&gt;/</code>) is written to the second firmware slot. The device only restarts with it once it is complete and valid; otherwise the current firmware keeps running. The configuration is kept.',
  device:'Device',language:'Language',langAuto:'Automatic (browser)',reboot:'Restart',rebootHint:'The chart history lives in the browser and survives a restart.',
+ tabLog:'Log',logHead:'Log messages',logFilterPh:'Filter, e.g. poll: or wifi:',logAuto:'Auto-scroll',logPause:'Pause',logResume:'Resume',logClear:'Clear',logSave:'Save as .txt',
+ logLost:'… older messages lost (buffer overflow)',liveOn:'live',liveOff:'polling every 2 s (no live connection)',logRestart:'— device restarted —',logLines:'{0} lines',logPaused:'paused',
+ logHint:'The device keeps only the last ~6 kB of messages and pushes new ones right away over the live connection (one WebSocket per browser, shared by all tabs). The browser collects them while the page is open; “Clear” only affects the view.',
  overload:'OVERLOAD',scanRunning:'scanning',pollRunning:'polling',running:'running',notSynced:'not synchronised',noConn:'no connection',
  duty:'{0} % (poll run avg {1} s, last {2} s, {3})',run1:'1 run',runN:'{0} runs',noRun:'no poll run yet',
  ovlOn:'active – bus overloaded or short circuit',ovlOff:'inactive (ok)',free:'free',of:'of',chanN:', channel {0}',
@@ -192,7 +216,7 @@ en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'
  flowReturn:'Flow/return',noData:'no data',now:'now',pollTriggered:'Poll triggered …',bySecondary:'via secondary address',remove:'Remove',noCfgMeters:'No meters configured.',
  unsaved:'Unsaved changes',sent:'Request sent.',meterN:'Meter {0}',savedPolling:'Saved, polling started.',saved:'Saved.',
  pwShort:'At least 6 characters.',pwMismatch:'The entries do not match.',pwOffQ:'Remove password protection?',otaPick:'Please select a .bin file first.',
- otaProgress:'Uploading … {0} %',otaDone:'Done, the device is restarting …',connLost:'Connection lost.',rebootQ:'Restart the device?',
+ otaProgress:'Uploading … {0} %',otaDone:'Done, the device is restarting …',waitBack:'Device is restarting, waiting for it … {0} s',connLost:'Connection lost.',rebootQ:'Restart the device?',
  hintPrimary:'A single meter always answers on address 254 (broadcast). With several meters on the bus each needs its own primary address or is read via its secondary address.',
  hintSecondary:'The secondary search narrows down the identification numbers digit by digit (wildcards). “Set” gives a meter a new primary address; the device then verifies it with a read. The first ticked baud rate is used.',
  secAddr:'Secondary address',manufacturer:'Manufacturer',medium:'Medium',primAddr:'Primary address',newAddr:'New address',adopt:'Add',
@@ -235,12 +259,13 @@ function ntpText(n){if(!n)return '–';if(!n.synced)return n.error?t('ntpNoAnswe
  if(n.error)s+=t('ntpGwFail',n.error);return s}
 // ---- tabs
 function showTab(t){if(!$('t-'+t))t='overview';document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('act',e.id=='t-'+t));
- document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll()}
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.tab==t));if(location.hash!='#'+t)history.replaceState(null,'','#'+t);if(t=='bus')drawAll();if(t=='log')setTimeout(()=>{renderLog();pollLog()})}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 
 // ---- status / overview
-async function loadStatus(){try{status=await api('status');
+async function loadStatus(){try{await applyStatus(await api('status'))}catch(e){$('sBus').textContent=t('noConn');$('sBus').className='err'}}
+async function applyStatus(st){status=st;statusAt=Date.now();
  $('sBus').textContent=status.overload?t('overload'):(status.scanning?t('scanRunning'):status.polling?t('pollRunning'):'ok');$('sBus').className=status.overload?'err':'';
  $('sNext').textContent=status.polling?t('running'):dur(status.nextPoll);$('iVer').textContent=status.version;$('iUp').textContent=dur(status.uptime);
  $('iTime').textContent=status.time?new Date(status.time*1000).toLocaleString(loc()):t('notSynced');
@@ -248,8 +273,20 @@ async function loadStatus(){try{status=await api('status');
  $('iMeters').textContent=status.meters;$('iInt').textContent=dur(status.interval);
  const bus=status.bus;$('iDuty').textContent=bus?t('duty',n1(bus.dutyPct),n1(bus.avgRunMs/1000),n1(bus.lastRunMs/1000),bus.runs==1?t('run1'):t('runN',bus.runs)):t('noRun');
  $('iOvl').textContent=status.overload?t('ovlOn'):t('ovlOff');$('iOvl').className=status.overload?'err':'ok';
- if(status.seq!==lastSeq){lastSeq=status.seq;await loadReadings()}}catch(e){$('sBus').textContent=t('noConn');$('sBus').className='err'}}
-async function loadInfo(){try{const i=await api('info');$('sWifi').textContent=i.ssid+' ('+i.rssi+' dBm)';
+ if(status.seq!==lastSeq){lastSeq=status.seq;await loadReadings()}}
+let mq=null;
+function mqFill(force){if(!mq)return;const f=(id,v)=>{if(force||document.activeElement!==$(id))$(id).value=v};
+ if(force){$('mqOn').checked=mq.enabled;$('mqRetain').checked=mq.retain;f('mqHost',mq.host);f('mqPort',mq.port);f('mqUser',mq.user);f('mqBase',mq.baseTopic);f('mqCid',mq.clientId);$('mqPass').value=''}
+ $('mqPass').placeholder=mq.hasPassword?t('mqPassKept'):'';$('mqCid').placeholder=mq.defaultClientId;
+ const st=!mq.enabled?t('mqOff'):mq.connected?t('mqConn',mq.published)+(mq.lastPublish?t('mqLast',new Date(mq.lastPublish*1000).toLocaleTimeString(loc())):''):t('mqDown',mq.error||mq.state);
+ $('mqState').textContent=st;$('mqState').className=mq.enabled?(mq.connected?'ok':'err'):'';
+ const base=esc(mq.baseTopic||'mbusmeters'),cid=esc(mq.clientId||mq.defaultClientId),m=cfg.meters.find(x=>x.secondary);
+ $('mqHint').innerHTML=t('mqHint',base,base+'/'+(m?esc(m.secondary):'71748504A7320704'),cid)}
+async function loadMqtt(force){try{mq=await api('mqtt');mqFill(force)}catch(e){}}
+$('bMq').onclick=async()=>{const b={enabled:$('mqOn').checked,host:$('mqHost').value.trim(),port:+$('mqPort').value||1883,user:$('mqUser').value.trim(),
+ baseTopic:$('mqBase').value.trim()||'mbusmeters',clientId:$('mqCid').value.trim(),retain:$('mqRetain').checked};if($('mqPass').value)b.password=$('mqPass').value;
+ try{mq=await post('mqtt',b);mqFill(true);$('mqMsg').textContent=t('saved');setTimeout(()=>loadMqtt(),3000)}catch(e){$('mqMsg').textContent=t('error',e.message)}};
+async function loadInfo(){loadMqtt(!mq);try{const i=await api('info');$('sWifi').textContent=i.ssid+' ('+i.rssi+' dBm)';
  $('iChip').textContent=i.chip+' Rev. '+i.chipRev+', '+i.cpuMHz+' MHz';$('iFlash').textContent=bytes(i.flash)+', Firmware '+bytes(i.sketch)+' ('+t('free')+' '+bytes(i.sketchFree)+')';
  $('iRam').textContent='Heap '+bytes(status.heap||0)+' '+t('of')+' '+bytes(i.heapSize)+(i.psram?', PSRAM '+bytes(i.psramFree)+' '+t('of')+' '+bytes(i.psram):'');
  $('iSsid').textContent=i.ssid;$('iRssi').textContent=i.rssi+' dBm';$('iAp').textContent=(i.bssid||'–')+(i.channel?t('chanN',i.channel):'');$('iIp').textContent=i.ip;$('iHost').textContent=i.hostname+'.local';$('iMac').textContent=i.mac;if(i.nvs)$('iNvs').textContent=Object.entries(i.nvs).map(([k,v])=>k+' '+v.used+'/'+v.total+' ('+Math.round(v.used*100/v.total)+' %)').join(', ')+t('nvsEntries');$('otaVer').textContent=(status.version||'?')+(i.partition?t('slot',i.partition):'');$('authState').textContent=i.authEnabled?t('authOn')+(i.publicRead?t('authPub'):''):t('authOff');$('authState').className=i.authEnabled?'ok':'';$('pubRead').checked=!!i.publicRead;$('iSdk').textContent=i.sdk}catch(e){}}
@@ -359,11 +396,19 @@ $('bPw').onclick=()=>{const a=$('pw1').value,b=$('pw2').value;if(a.length<6){$('
 $('bPwOff').onclick=()=>{if(confirm(t('pwOffQ')))setAuth({password:''})};
 $('pubRead').onchange=e=>setAuth({publicRead:e.target.checked});
 // uploads a firmware image to the device; sha (optional): the device rejects a different image
+// after a restart: reload as soon as the device answers again (fresh uptime), not after a fixed delay
+// A restart shows as an outage or as an uptime that did not keep counting since the request
+// (the old firmware may still answer for a few seconds, e.g. while a URL update finishes).
+function waitBack(msg){const t0=Date.now(),up0=statusAt?status.uptime+(t0-statusAt)/1000:Infinity;let down=false;
+ const tick=async()=>{const el=(Date.now()-t0)/1000;if(msg)$(msg).textContent=t('waitBack',Math.round(el));
+ try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(2000)});
+  if(r.ok){const up=(await r.json()).uptime;if(down||up<up0+el-1)return location.reload()}else down=true}catch(e){down=true}
+ if(el>120)return location.reload();setTimeout(tick,1500)};setTimeout(tick,1500)}
 function setOtaBusy(b){$('bGh').disabled=$('bGhUrl').disabled=$('bOta').disabled=b}
 function uploadFw(blob,name,sha,bar,msg){const fd=new FormData();fd.append('firmware',blob,name);const x=new XMLHttpRequest();
  x.open('POST','/api/ota'+(sha?'?sha256='+encodeURIComponent(sha):''));setOtaBusy(true);
  x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);$(bar).style.width=p+'%';$(msg).textContent=t('otaProgress',p)}};
- x.onload=()=>{if(x.status==200){$(msg).textContent=t('otaDone');setTimeout(()=>location.reload(),15000)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$(msg).textContent=t('error',m);setOtaBusy(false)}};
+ x.onload=()=>{if(x.status==200){$(msg).textContent=t('otaDone');waitBack(msg)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$(msg).textContent=t('error',m);setOtaBusy(false)}};
  x.onerror=()=>{$(msg).textContent=t('connLost');setOtaBusy(false)};x.send(fd)}
 $('bOta').onclick=()=>{const f=$('otaFile').files[0];if(!f){$('otaMsg').textContent=t('otaPick');return}uploadFw(f,f.name,'','otaProg','otaMsg')};
 // ---- firmware from GitHub releases: the browser lists them and downloads the image from GitHub Pages
@@ -402,9 +447,9 @@ $('bGhUrl').onclick=()=>{const u=$('ghUrlIn').value.trim(),sha=$('ghShaIn').valu
  if(/^http:\/\//.test(u))urlInstall(u,sha);else if(/^https:\/\//.test(u))ghInstall(u,sha,u,'ghUrlConfirm');else $('ghMsg').textContent=t('error','http(s)://…')};
 async function pollUrl(){let st;try{st=await api('ota/url')}catch(e){setTimeout(pollUrl,1500);return}
  if(st.state=='download'){const p=st.total?Math.round(st.done*100/st.total):0;$('ghProg').style.width=p+'%';$('ghMsg').textContent=t('ghProgress',p);setTimeout(pollUrl,1000)}
- else if(st.state=='done'){$('ghProg').style.width='100%';$('ghMsg').textContent=t('ghDone');setTimeout(()=>location.reload(),20000)}
+ else if(st.state=='done'){$('ghProg').style.width='100%';$('ghMsg').textContent=t('ghDone');waitBack('ghMsg')}
  else if(st.state=='error'){$('ghMsg').textContent=t('error',st.error||'?');setOtaBusy(false)}}
-$('bReboot').onclick=async()=>{if(!confirm(t('rebootQ')))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
+$('bReboot').onclick=async()=>{if(!confirm(t('rebootQ')))return;await post('reboot');waitBack()};
 
 // ---- scan
 let scanTimer=null,lastFound=[],lastScan={};
@@ -447,11 +492,59 @@ $('found').addEventListener('click',async e=>{if(e.target.dataset.set!==undefine
  if(bySec)m.secondary=f.secondary;cfg.meters.push(m);
  try{cfg=await post('config',cfg);renderCfg();$('scanMsg').textContent=bySec?t('adoptedSec'):t('adoptedPri',f.address);setTimeout(loadReadings,1500)}catch(err){$('scanMsg').textContent=t('error',err.message)}});
 scanHead('primary');
-$('lang').onchange=e=>{if(e.target.value)localStorage.setItem('lang',e.target.value);else localStorage.removeItem('lang');lang=pickLang();applyI18n();scanHead(smode());renderMeters();renderCfg();if(lastScan.found)renderScan(lastScan);loadStatus();loadInfo();loadAps();renderReleases()};
+$('lang').onchange=e=>{if(e.target.value)localStorage.setItem('lang',e.target.value);else localStorage.removeItem('lang');lang=pickLang();applyI18n();scanHead(smode());renderMeters();renderCfg();if(lastScan.found)renderScan(lastScan);loadStatus();loadInfo();loadAps();renderReleases();logPauseBtn();renderLog()};
 applyI18n();
 
 showTab(location.hash.slice(1)||'overview');
-loadStatus().then(loadInfo).then(loadAps).then(loadReleases);loadCfg();pollScan();
-setInterval(()=>{if(!document.hidden)loadStatus()},3000);setInterval(loadInfo,30000);
+loadStatus().then(loadInfo).then(loadAps).then(loadReleases);loadCfg().then(()=>loadMqtt(true));pollScan();
+setInterval(()=>{if(!document.hidden&&liveState!='open')loadStatus()},3000);  // fallback while the live channel is down
+// The live channel pushes status only on changes and every 10 s: count the clocks down locally in between.
+setInterval(()=>{if(!statusAt||document.hidden)return;const e=Math.floor((Date.now()-statusAt)/1000);
+ if(!status.polling)$('sNext').textContent=dur(Math.max(0,status.nextPoll-e));$('iUp').textContent=dur(status.uptime+e);
+ if(status.time)$('iTime').textContent=new Date((status.time+e)*1000).toLocaleString(loc())},1000);
+setInterval(loadInfo,30000);
 setInterval(()=>{if(!document.hidden&&readingsList.length)renderMeters()},30000);
+// ---- log terminal: the device keeps a small ring buffer, the browser collects the lines
+const LOG_MAX=3000;let logLines=[],logSnap=[],logNext=0,logBoot='',logPaused=false,logBusy=false;
+const logActive=()=>$('t-log').classList.contains('act')&&!document.hidden;
+const logEnc=new TextEncoder(),logDec=new TextDecoder();
+// Adds device log text that ends at byte offset next of boot. REST and the live channel may
+// deliver overlapping ranges (reconnects, requests in flight): only the unseen part is added.
+function logIngest(boot,text,next){if(boot&&logBoot&&boot!=logBoot){logAdd(t('logRestart'),'m');logNext=0}if(boot)logBoot=boot;
+ if(next<=logNext)return;const b=logEnc.encode(text),from=next-b.length;
+ if(from<logNext)text=logDec.decode(b.slice(logNext-from));else if(from>logNext&&logLines.length)logAdd(t('logLost'),'m');
+ logNext=next;logText(text);if(!logPaused&&$('t-log').classList.contains('act'))renderLog()}
+function logAdd(text,cls){logLines.push({text,cls});if(logLines.length>LOG_MAX)logLines.splice(0,logLines.length-LOG_MAX)}
+async function pollLog(){if(logBusy||!logActive()||liveState=='open')return;logBusy=true;
+ try{const r=await api('log?since='+logNext);if(liveState!='open')logIngest(r.boot,r.text,r.next)}
+ catch(e){$('logMsg').textContent=t('error',e.message)}finally{logBusy=false}}
+function renderLog(){const f=$('logFilter').value.trim().toLowerCase(),o=$('logOut'),src=logPaused?logSnap:logLines;
+ const shown=f?src.filter(l=>l.text.toLowerCase().includes(f)):src;
+ o.innerHTML=shown.map(l=>l.cls?'<span class="'+l.cls+'">'+esc(l.text)+'</span>':esc(l.text)).join('\n');
+ $('logMsg').textContent=t('logLines',shown.length)+' · '+t(liveState=='open'?'liveOn':'liveOff')+(logPaused?' · '+t('logPaused'):'');if($('logAuto').checked)o.scrollTop=o.scrollHeight}
+function logPauseBtn(){$('bLogPause').textContent=t(logPaused?'logResume':'logPause')}
+$('bLogPause').onclick=()=>{logPaused=!logPaused;logSnap=logLines.slice();logPauseBtn();renderLog()};
+$('bLogClear').onclick=()=>{logLines=[];renderLog()};
+$('logFilter').oninput=renderLog;  // paused: lines are still collected, only the view stays
+$('logAuto').onchange=renderLog;
+$('bLogSave').onclick=()=>{const a=document.createElement('a'),d=new Date(),p=n=>String(n).padStart(2,'0');
+ a.href=URL.createObjectURL(new Blob([logLines.map(l=>l.text).join('\n')+'\n'],{type:'text/plain'}));
+ a.download='mbus-log-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'.txt';a.click();URL.revokeObjectURL(a.href)};
+logPauseBtn();setInterval(pollLog,2000);  // fallback while the live channel is down
+// ---- live channel: log lines and status are pushed over one WebSocket per browser,
+// shared by all tabs through a SharedWorker (/ws.js); REST polling above is only the fallback
+let liveState='closed',livePort=null;
+function logText(text){const ls=text.split('\n');if(ls[ls.length-1]=='')ls.pop();
+ ls.forEach(l=>logAdd(l,/error|fail|timeout|lost|refus|mismatch|blocked|unreachable/i.test(l)?'e':''))}
+function onLive(m){
+ if(m.t=='state'){liveState=m.state;if($('t-log').classList.contains('act'))renderLog();return}
+ if(m.t=='status'){applyStatus(m.status).catch(()=>{});return}
+ if(m.t=='log')logIngest(m.b,m.text,m.next)}
+function startLive(){if(!window.Worker)return;
+ try{const w=window.SharedWorker?new SharedWorker('/ws.js'):new Worker('/ws.js');w.onerror=()=>{liveState='closed'};
+  livePort=w.port||w;livePort.onmessage=e=>onLive(e.data);if(livePort.start)livePort.start();liveState='connecting'}catch(e){liveState='closed'}}
+// a page put into the back-forward cache leaves the worker; it joins again when restored
+addEventListener('pagehide',()=>{if(livePort)livePort.postMessage('bye');livePort=null;liveState='closed'});
+addEventListener('pageshow',e=>{if(e.persisted)startLive()});
+startLive();
 </script></body></html>)HTML";

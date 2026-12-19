@@ -135,6 +135,30 @@ every poll the page stores the current (storage 0) variable values
 volume) of each meter, keeps the last hour and persists it in `localStorage`.
 Values are only collected while the page is open.
 
+### Live channel (WebSocket)
+
+The page does not poll. One WebSocket per browser (port 81, `src/live.cpp`,
+[arduinoWebSockets](https://github.com/Links2004/arduinoWebSockets)) pushes the
+status and the log; all open tabs share it through a SharedWorker (`/ws.js`), so
+the device keeps one socket per browser (browsers without SharedWorker open one per
+tab). A status with a new `seq` makes the page fetch `/api/readings`, which feeds
+the charts; the readings stay on REST because one full set is ~15 kB of JSON. If
+the socket is down, the page falls back to polling `/api/status` and `/api/log`
+and reconnects with backoff. With a password set, the browser first gets a
+one-time ticket from `/api/live` (Basic Auth does not reach a WebSocket on another
+port).
+
+### Log messages about a busy loop
+
+The web server, the WebSocket server, WiFi and the LED share one Arduino loop, and
+the HTTP server is synchronous. When one pass takes longer than 0.5 s the log says
+`loop: <part> blocked <n> ms` (`http`, `live` or `wifi`). Requests slower than
+0.5 s are logged as `web: < GET /path <n> ms`. A `loop: http blocked` without such a
+line comes from a connection that never finished its request: the server waits up to
+5 s per header line, which browsers can cause with speculative or stale connections
+right after a restart. The WebSocket server waits at most 1.5 s
+(`WEBSOCKETS_TCP_TIMEOUT`).
+
 ### Languages
 
 The web UI is German and English. It follows the browser language when it is one
@@ -161,7 +185,8 @@ into `config` automatically. After that, updates go over the network:
   the web server. So after every release change `.github/workflows/pages.yml`
   redeploys GitHub Pages (source: GitHub Actions) with the images of all releases
   (triggered via `workflow_run`, so it only runs once it is on the default branch). Every push to `main` is
-  a release (`.github/workflows/release.yml`); the version comes from the commit
+  a release (`.github/workflows/release.yml`; when several pushes arrive while a
+  release builds, only the newest is published, the numbering still counts all); the version comes from the commit
   messages via `paulhatch/semantic-version`: each commit bumps the patch level,
   `feat:`/`fix:`/`refactor:`/`perf:` (optionally with a scope) the minor level, any
   type with `!` (`feat!:`, `fix(ota)!:`) the major level. The firmware gets the
@@ -196,10 +221,15 @@ The connection is plain HTTP, so the password can be sniffed on the WLAN.
 | GET | `/api/status` | uptime, overload, scan/poll state, seconds until next poll, time and NTP state |
 | GET | `/api/info` | WiFi details |
 | GET | `/api/readings` | last telegram per configured meter; only the raw frames are kept in RAM and decoded per request, sent chunked one meter at a time |
+| GET | `/api/log?since=<offset>` | log text after byte offset `since` from a ~6 kB RAM ring buffer (`next`, `lost`, `text`); fallback for the Log tab when the live channel is down. Everything the firmware writes to the serial port also lands there |
+| GET | `/api/live` | where to open the live WebSocket: `{"port":81}`, plus a one-time `ticket` (valid 30 s) while a password is set |
+| WS | port 81, `/?t=<ticket>` | live channel (WebSocket, same scheme as the page): pushes `hello` (boot id), `status` (right after each meter read, scan or overload change, otherwise every 10 s; the UI counts uptime and the next-poll countdown down locally in between) and `log` (new log text, batched every 250 ms). At most 3 browsers at once |
 | POST | `/api/poll` | poll all meters now |
 | POST | `/api/ota` | multipart upload of `firmware.bin` into the inactive OTA slot, reboots on success; optional `?sha256=<hex or sha256:hex>`: the image must match |
 | POST | `/api/ota/url` | `{"url":"http://…","sha256":"…"}`: device downloads and installs the firmware (plain HTTP only; `sha256` optional) |
 | GET | `/api/ota/url` | download state: `state` (idle/download/done/error), `done`, `total`, `error` |
+| GET | `/api/mqtt` | MQTT settings (without the password: `hasPassword`) and connection state |
+| POST | `/api/mqtt` | changes MQTT settings: any of `enabled`, `host`, `port`, `user`, `password` (empty keeps it), `clientId`, `baseTopic`, `retain` |
 | POST | `/api/auth` | `{"password":"…"}` sets the web UI password (empty = no protection), `{"publicRead":true}` leaves status/readings readable without it |
 | GET | `/api/wifi/aps` | APs with the configured SSID from the last scan (BSSID, channel, RSSI, connected) |
 | POST | `/api/wifi/aps` | scan for APs in the background (~2–3 s, briefly disturbs WiFi) |
@@ -227,6 +257,32 @@ Addresses already used by another found meter are refused.
 
 Primary address 254 is the broadcast address: it works when exactly one meter
 is connected. With several meters, each needs its own primary address.
+
+## MQTT
+
+After every successful read the device publishes the meter to
+`<base topic>/<secondary address>` (default base `mbusmeters`), in the JSON that
+libmbus-based setups publish: libmbus' XML converted to JSON, every value a string,
+values unscaled with the scale in the unit text (`"Flow temperature (1e-1 deg C)"`),
+XML entities kept (`"Landis &amp; Gyr Ultraheat T230"`), pretty-printed with two
+spaces. `lib/mbus_proto/src/libmbus_fmt.cpp` ports the libmbus record split and its
+unit, value and function strings; `test/test_libmbus` checks the output byte for byte
+against a message of such a setup. Existing consumers (e.g. Home Assistant template
+sensors on `mbusmeters/<secondary address>`) keep working when the old reader is
+switched off.
+
+| Topic | Payload |
+|---|---|
+| `<base>/<secondary address>` | the reading (not retained unless "Retain" is ticked) |
+| `<client id>/status` | `online` / `offline` (last will, retained) |
+| `<client id>/cmd/poll` | any message polls all meters right away |
+
+The client runs in its own task, so a slow or unreachable broker never blocks the web
+server; it reconnects with backoff (5 s up to 5 min). Payloads (5-15 kB) are streamed
+in 512-byte chunks instead of being built in RAM. Plain TCP only: a TLS session needs
+about 40 kB RAM, which this board does not have to spare. Settings are in the web UI
+(Settings, MQTT); dev builds take `MQTT_*` from `.env` as defaults until settings are
+saved on the device. The password is write-only in the API.
 
 ## LED
 

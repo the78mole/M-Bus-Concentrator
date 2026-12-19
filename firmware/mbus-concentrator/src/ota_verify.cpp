@@ -1,4 +1,5 @@
 #include "ota_verify.h"
+#include "dlog.h"
 
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
@@ -39,7 +40,7 @@ static String partitionSha256(const esp_partition_t *part, size_t size) {
 bool check(const String &expected, size_t size, String &err) {
   if (!expected.length()) return true;
   String sum = partitionSha256(esp_ota_get_boot_partition(), size);
-  Serial.printf("ota: sha256 %s (expected %s)\n", sum.c_str(), expected.c_str());
+  dlog::printf("ota: sha256 %s (expected %s)\n", sum.c_str(), expected.c_str());
   if (sum == expected) return true;
   esp_ota_set_boot_partition(esp_ota_get_running_partition());
   err = "SHA-256 mismatch, firmware discarded";

@@ -1,4 +1,5 @@
 #include "mbus.h"
+#include "dlog.h"
 
 namespace mbus {
 
@@ -189,7 +190,7 @@ static void scanDigit(SecondaryAddress mask, int pos, uint32_t baud, const Secon
       if (cb.onFound) cb.onFound(t, cb.ctx);
     } else if (p == Probe::Collision) {
       if (pos < 7) scanDigit(mask, pos + 1, baud, cb);
-      else Serial.printf("scan2: unresolved collision at %s\n", formatSecondary(mask).c_str());
+      else dlog::printf("scan2: unresolved collision at %s\n", formatSecondary(mask).c_str());
     }
   }
 }

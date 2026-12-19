@@ -8,6 +8,9 @@
 #include <nvs.h>
 #include <lwip/sockets.h>
 
+#include "dlog.h"
+#include "live.h"
+#include "mqtt.h"
 #include "wifi_setup.h"
 
 #include "app.h"
@@ -17,6 +20,7 @@
 #include "url_ota.h"
 #include "ntp_client.h"
 #include "web_ui_gz.h"
+#include "ws_worker.h"
 
 namespace web {
 
@@ -145,6 +149,7 @@ static void handleAuth() {
     if (pw.length() && pw.length() < 6) return sendError("password too short (min. 6)");
     if (pw.length() > 64) return sendError("password too long");
     auth::setPassword(pw);
+    live::disconnectAll();  // open sockets were authorized under the old password
   }
   if (d["publicRead"].is<bool>()) auth::setPublicRead(d["publicRead"]);
   sendJson(String("{\"enabled\":") + (auth::enabled() ? "true" : "false") + ",\"publicRead\":" +
@@ -164,7 +169,7 @@ static void handleOtaUpload() {
     g_otaError = "";
     g_otaDenied = !auth::allowed(server);
     if (g_otaDenied) return;
-    Serial.printf("ota: receiving %s\n", u.filename.c_str());
+    dlog::printf("ota: receiving %s\n", u.filename.c_str());
     // optional ?sha256=…: the written image must match, else the old firmware stays
     if (!otaverify::normalize(server.arg("sha256"), g_otaSha256)) g_otaError = "SHA-256 must be 64 hex digits";
     else if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) g_otaError = Update.errorString();
@@ -176,7 +181,7 @@ static void handleOtaUpload() {
   } else if (u.status == UPLOAD_FILE_END) {
     if (!Update.end(true)) g_otaError = Update.errorString();
     else if (otaverify::check(g_otaSha256, u.totalSize, g_otaError))
-      Serial.printf("ota: %u bytes written, rebooting\n", (unsigned)u.totalSize);
+      dlog::printf("ota: %u bytes written, rebooting\n", (unsigned)u.totalSize);
   } else if (u.status == UPLOAD_FILE_ABORTED) {
     Update.abort();
     g_otaError = "upload aborted";
@@ -191,23 +196,30 @@ static void handleOtaDone() {
   }
   sendJson("{\"ok\":true}");
   delay(500);
-  ESP.restart();
+  wifisetup::restart();
 }
 
 void begin() {
   server.addMiddleware([](WebServer &s, Middleware::Callback next) { return auth::check(s) ? next() : true; });
-#ifndef RELEASE_BUILD
-  // Request log (dev builds): finds the last request before the web server went silent.
+  // Request timing. All builds log requests that hold the loop for long, so a "loop: http
+  // blocked" line either has a slow request next to it or came from a connection that never
+  // sent a complete request (the sync server waits up to 5 s per header line for it).
+  // Dev builds also log every request: finds the last request before the server went silent.
   server.addMiddleware([](WebServer &s, Middleware::Callback next) {
+    const char *method = s.method() == HTTP_GET ? "GET" : "POST";
     uint32_t t0 = millis();
-    Serial.printf("web: > %s %s (heap %u)\n", s.method() == HTTP_GET ? "GET" : "POST", s.uri().c_str(),
-                  (unsigned)ESP.getFreeHeap());
+#ifndef RELEASE_BUILD
+    bool verbose = s.uri() != "/api/log";  // the log tab polls this every 2 s
+    if (verbose) dlog::printf("web: > %s %s (heap %u)\n", method, s.uri().c_str(), (unsigned)ESP.getFreeHeap());
+#else
+    constexpr bool verbose = false;
+#endif
     bool r = next();
-    Serial.printf("web: < %s %lu ms\n", s.uri().c_str(), (unsigned long)(millis() - t0));
+    uint32_t dt = millis() - t0;
+    if (verbose || dt > 500) dlog::printf("web: < %s %s %lu ms\n", method, s.uri().c_str(), (unsigned long)dt);
     g_lastServed = millis();
     return r;
   });
-#endif
   // The page is served gzipped straight from flash (scripts/gzip_ui.py): the plain ~56 kB
   // either did not fit into one heap block (send) or flooded the WiFi TX queue (send_P).
   // The ETag is the firmware version, so browsers revalidate and usually get a 304.
@@ -222,6 +234,24 @@ void begin() {
   server.on("/api/status", HTTP_GET, [] { sendJson(app::statusJson()); });
   server.on("/api/info", HTTP_GET, handleInfo);
   server.on("/api/auth", HTTP_POST, handleAuth);
+  server.on("/api/mqtt", HTTP_GET, [] {
+    JsonDocument d;
+    mqtt::toJson(d.to<JsonObject>());
+    String out;
+    serializeJson(d, out);
+    sendJson(out);
+  });
+  server.on("/api/mqtt", HTTP_POST, [] {
+    JsonDocument in;
+    if (deserializeJson(in, server.arg("plain")) || !in.is<JsonObject>()) return sendError("invalid JSON");
+    String err;
+    if (!mqtt::update(in.as<JsonObjectConst>(), err)) return sendError(err);
+    JsonDocument d;
+    mqtt::toJson(d.to<JsonObject>());
+    String out;
+    serializeJson(d, out);
+    sendJson(out);
+  });
   server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   server.on("/api/ota/url", HTTP_POST, [] {
     JsonDocument d;
@@ -238,6 +268,34 @@ void begin() {
     sendJson(s);
   });
   server.on("/api/readings", HTTP_GET, handleReadings);
+  // where to open the live WebSocket; with a password set, plus a one-time ticket
+  server.on("/api/live", HTTP_GET, [] {
+    JsonDocument d;
+    d["port"] = live::PORT;
+    if (auth::enabled()) d["ticket"] = live::newTicket();
+    String s;
+    serializeJson(d, s);
+    sendJson(s);
+  });
+  server.on("/ws.js", HTTP_GET, [] {
+    server.sendHeader("Cache-Control", "no-cache");
+    server.send_P(200, "text/javascript", WS_WORKER_JS);
+  });
+  server.on("/api/log", HTTP_GET, [] {
+    uint32_t next;
+    bool lost;
+    String text = dlog::read(strtoul(server.arg("since").c_str(), nullptr, 10), next, lost);
+    JsonDocument d;
+    d["next"] = next;
+    d["lost"] = lost;
+    d["boot"] = live::bootId();
+    d["uptime"] = millis() / 1000;
+    d["text"] = text;
+    text = String();  // free before serializing
+    String s;
+    serializeJson(d, s);
+    sendJson(s);
+  });
   server.on("/api/wifi/aps", HTTP_GET, [] {
     JsonDocument d;
     wifisetup::apsJson(d.to<JsonObject>());
@@ -265,10 +323,11 @@ void begin() {
   server.on("/api/reboot", HTTP_POST, [] {
     sendJson("{\"ok\":true}");
     delay(300);
-    ESP.restart();
+    wifisetup::restart();
   });
   server.onNotFound([] { sendError("not found", 404); });
   server.begin();
+  live::begin();
 }
 
 #ifndef RELEASE_BUILD
@@ -280,7 +339,7 @@ static void idleProbe() {
   int fd = lwip_socket(AF_INET, SOCK_STREAM, 0);
   int e = fd < 0 ? errno : 0;
   if (fd >= 0) lwip_close(fd);
-  Serial.printf("web: idle %lus, heap %u, probe socket %d (errno %d), wifi %d %s ch %d %d dBm\n",
+  dlog::printf("web: idle %lus, heap %u, probe socket %d (errno %d), wifi %d %s ch %d %d dBm\n",
                 (unsigned long)((millis() - g_lastServed) / 1000), (unsigned)ESP.getFreeHeap(), fd, e,
                 (int)WiFi.status(), WiFi.BSSIDstr().c_str(), (int)WiFi.channel(), (int)WiFi.RSSI());
 }

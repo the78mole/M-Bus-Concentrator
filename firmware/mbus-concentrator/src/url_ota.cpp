@@ -3,7 +3,9 @@
 #include <HTTPUpdate.h>
 
 #include "app.h"
+#include "dlog.h"
 #include "ota_verify.h"
+#include "wifi_setup.h"
 
 namespace urlota {
 
@@ -12,7 +14,7 @@ static volatile size_t g_done = 0, g_total = 0;
 static String g_url, g_sha256, g_error, g_state = "idle";  // idle, download, done, error
 
 static void download() {
-  Serial.printf("ota: downloading %s\n", g_url.c_str());
+  dlog::printf("ota: downloading %s\n", g_url.c_str());
   String err;
   {
     NetworkClient client;
@@ -29,13 +31,13 @@ static void download() {
   }
   if (!err.length()) {
     g_state = "done";
-    Serial.println("ota: update written, rebooting");
+    dlog::println("ota: update written, rebooting");
     delay(1500);  // let the UI see "done"
-    ESP.restart();
+    wifisetup::restart();
   }
   g_error = err;
   g_state = "error";
-  Serial.printf("ota: failed: %s\n", err.c_str());
+  dlog::printf("ota: failed: %s\n", err.c_str());
   g_running = false;
 }
 

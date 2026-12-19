@@ -1,4 +1,5 @@
 #include "auth.h"
+#include "dlog.h"
 
 #include <Preferences.h>
 #include <esp_random.h>
@@ -57,11 +58,11 @@ void begin() {
 #if defined(ENV_WEB_PASSWORD) && !defined(RELEASE_BUILD)
   if (g_hash.isEmpty()) {
     setPassword(ENV_WEB_PASSWORD);
-    Serial.println("auth: web password set from .env");
+    dlog::println("auth: web password set from .env");
   }
 #endif
   pinMode(PIN_BOOT, INPUT_PULLUP);
-  Serial.printf("auth: web password %s\n", enabled() ? "set" : "not set (open)");
+  dlog::printf("auth: web password %s\n", enabled() ? "set" : "not set (open)");
 }
 
 bool enabled() { return g_hash.length() > 0; }
@@ -114,7 +115,7 @@ void pollResetButton() {
   if (!pressedAt) pressedAt = millis() | 1;
   if (millis() - pressedAt >= RESET_HOLD_MS && enabled()) {
     setPassword("");
-    Serial.println("auth: BOOT button held, web password removed");
+    dlog::println("auth: BOOT button held, web password removed");
   }
 }
 

@@ -5,6 +5,7 @@
 
 #include <deque>
 
+#include "dlog.h"
 #include "ntp_client.h"
 #include "pins.h"
 
@@ -144,7 +145,7 @@ static void doSetAddress() {
   mbus::parseSecondary(sec.c_str(), s);
   String err;
   bool ok = mbus::setPrimaryAddress(s, target, baud, err);
-  Serial.printf("setaddr: %s -> %u: %s\n", sec.c_str(), target, ok ? "ok" : err.c_str());
+  dlog::printf("setaddr: %s -> %u: %s\n", sec.c_str(), target, ok ? "ok" : err.c_str());
   lock();
   if (ok) {
     uint8_t old = 0;
@@ -193,7 +194,7 @@ static void onSecondaryFound(const mbus::Telegram &t, void *) {
   r.manufacturer = t.manufacturer.c_str();
   r.medium = t.medium;
   r.version = t.version;
-  Serial.printf("scan2: found %s (primary %u)\n", r.secondary.c_str(), t.address);
+  dlog::printf("scan2: found %s (primary %u)\n", r.secondary.c_str(), t.address);
   lock();
   bool dup = false;
   for (const auto &o : scanResults) dup |= o.secondary == r.secondary;
@@ -242,7 +243,7 @@ static void doScan() {
         r.medium = t.medium;
         r.version = t.version;
       }
-      Serial.printf("scan: found address %d @ %lu baud %s\n", a, (unsigned long)baud, r.manufacturer.c_str());
+      dlog::printf("scan: found address %d @ %lu baud %s\n", a, (unsigned long)baud, r.manufacturer.c_str());
       lock();
       scanResults.push_back(r);
       unlock();
@@ -277,7 +278,7 @@ static void doPoll() {
     r.atMillis = millis();
     time_t now = time(nullptr);
     r.atEpoch = now > 1700000000 ? now : 0;
-    Serial.printf("poll: %s (addr %d): %s, %u records, heap %u\n", meters[i].name.c_str(), meters[i].address,
+    dlog::printf("poll: %s (addr %d): %s, %u records, heap %u\n", meters[i].name.c_str(), meters[i].address,
                   r.ok ? "ok" : err.c_str(), (unsigned)r.telegram.records.size(), (unsigned)ESP.getFreeHeap());
     lock();
     // config may have changed meanwhile: only store if the meter is still the same
@@ -289,8 +290,9 @@ static void doPoll() {
       r.records = r.telegram.records.size();
       r.telegram.records.clear();
       r.telegram.records.shrink_to_fit();
-      g_readings[i] = std::move(r);
       g_pollSeq++;
+      r.seq = g_pollSeq;
+      g_readings[i] = std::move(r);
     }
     unlock();
   }
@@ -300,7 +302,7 @@ static void doPoll() {
     g_runMs.push_back(ms);
     while (g_runMs.size() > RUN_HISTORY) g_runMs.pop_front();
     unlock();
-    Serial.printf("poll: run took %lu ms\n", (unsigned long)ms);
+    dlog::printf("poll: run took %lu ms\n", (unsigned long)ms);
   }
   pollIndex = -1;
   polling = false;
@@ -391,6 +393,18 @@ size_t meterCount() {
   return n;
 }
 
+bool lastRaw(size_t i, std::vector<uint8_t> &raw, time_t &atEpoch, uint32_t &seq) {
+  lock();
+  bool ok = i < g_readings.size() && g_readings[i].valid && g_readings[i].ok;
+  if (ok) {
+    raw = g_readings[i].telegram.raw;
+    atEpoch = g_readings[i].atEpoch;
+    seq = g_readings[i].seq;
+  }
+  unlock();
+  return ok;
+}
+
 bool readingJson(size_t i, JsonDocument &doc) {
   JsonObject o = doc.to<JsonObject>();
   mbus::Telegram t;  // decoded outside the lock from a copy of the raw frames
@@ -450,6 +464,10 @@ bool readingJson(size_t i, JsonDocument &doc) {
     if (rec.function) ro["function"] = rec.function;
   }
   return true;
+}
+
+uint32_t stateVersion() {
+  return (g_pollSeq << 3) | (polling ? 1 : 0) | (scanRunning || scanRequested ? 2 : 0) | (overload() ? 4 : 0);
 }
 
 String statusJson() {

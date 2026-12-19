@@ -6,6 +6,7 @@
 
 #include <mutex>
 
+#include "dlog.h"
 #include "sntp_proto.h"
 
 namespace ntpclient {
@@ -101,7 +102,7 @@ static bool syncWith(const String &host, const char *source) {
         int64_t t = nowUs() + offset;
         struct timeval tv = {(time_t)(t / 1000000), (suseconds_t)(t % 1000000)};
         settimeofday(&tv, nullptr);
-        Serial.printf("ntp: synced with %s (%s, %s), stratum %u, offset %lld ms, delay %lld ms\n", host.c_str(),
+        dlog::printf("ntp: synced with %s (%s, %s), stratum %u, offset %lld ms, delay %lld ms\n", host.c_str(),
                       ip.toString().c_str(), source, stratum, offset / 1000, delay / 1000);
         std::lock_guard<std::mutex> l(mtx);
         st.server = host == ip.toString() ? host : host + " (" + ip.toString() + ")";
@@ -116,7 +117,7 @@ static bool syncWith(const String &host, const char *source) {
       }
     }
   }
-  Serial.printf("ntp: %s (%s) failed: %s\n", host.c_str(), source, err.c_str());
+  dlog::printf("ntp: %s (%s) failed: %s\n", host.c_str(), source, err.c_str());
   std::lock_guard<std::mutex> l(mtx);
   st.lastError = host + ": " + err;
   return false;

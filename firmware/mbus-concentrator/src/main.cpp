@@ -4,7 +4,10 @@
 
 #include "app.h"
 #include "auth.h"
+#include "dlog.h"
+#include "live.h"
 #include "mbus.h"
+#include "mqtt.h"
 #include "ntp_client.h"
 #include "pins.h"
 #include "status_led.h"
@@ -18,12 +21,13 @@
 void setup() {
   Serial.begin(115200);
   delay(200);
-  Serial.printf("\nM-Bus concentrator %s\n", FW_VERSION);
-  ntpclient::begin();
+  ntpclient::begin();  // sets TZ first: the RTC keeps the time across a soft reset (OTA)
+  dlog::printf("\nM-Bus concentrator %s\n", FW_VERSION);
   app::begin();
   auth::begin();
   wifisetup::begin(ENV_HOSTNAME);
   web::begin();
+  mqtt::begin(ENV_HOSTNAME);
 }
 
 // Logs loop iterations that block for long (diagnoses an unresponsive web server).
@@ -31,12 +35,13 @@ static void timed(const char *what, void (*fn)()) {
   uint32_t t0 = millis();
   fn();
   uint32_t dt = millis() - t0;
-  if (dt > 500) Serial.printf("loop: %s blocked %lu ms\n", what, (unsigned long)dt);
+  if (dt > 500) dlog::printf("loop: %s blocked %lu ms\n", what, (unsigned long)dt);
 }
 
 void loop() {
   timed("wifi", wifisetup::loop);
-  timed("web", web::loop);
+  timed("http", web::loop);
+  timed("live", live::loop);
   statusled::tick();
   auth::pollResetButton();
   delay(2);
