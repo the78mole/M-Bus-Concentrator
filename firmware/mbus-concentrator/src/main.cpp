@@ -5,6 +5,7 @@
 #include "app.h"
 #include "auth.h"
 #include "dlog.h"
+#include "live.h"
 #include "mbus.h"
 #include "ntp_client.h"
 #include "pins.h"
@@ -37,7 +38,8 @@ static void timed(const char *what, void (*fn)()) {
 
 void loop() {
   timed("wifi", wifisetup::loop);
-  timed("web", web::loop);
+  timed("http", web::loop);
+  timed("live", live::loop);
   statusled::tick();
   auth::pollResetButton();
   delay(2);

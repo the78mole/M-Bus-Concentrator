@@ -278,6 +278,13 @@ void reconnect() {
 }
 
 bool connected() { return WiFi.status() == WL_CONNECTED; }
+
+void restart() {
+  WiFi.disconnect(false, false);  // sends the deauth, keeps the radio on until the reset
+  delay(200);
+  ESP.restart();
+  for (;;) {}
+}
 String ssid() { return WiFi.SSID(); }
 
 }  // namespace wifisetup

@@ -162,7 +162,7 @@ de:{hBus:'Bus:',hNext:'Nächste Abfrage:',hWifi:'WLAN:',tabOverview:'Übersicht'
  flowReturn:'Vor-/Rücklauf',noData:'keine Daten',now:'jetzt',pollTriggered:'Abfrage angestoßen …',bySecondary:'per Sekundäradresse',remove:'Entfernen',noCfgMeters:'Keine Zähler konfiguriert.',
  unsaved:'Ungespeicherte Änderungen',sent:'Anfrage gesendet.',meterN:'Zähler {0}',savedPolling:'Gespeichert, Abfrage gestartet.',saved:'Gespeichert.',
  pwShort:'Mindestens 6 Zeichen.',pwMismatch:'Die Eingaben stimmen nicht überein.',pwOffQ:'Passwortschutz entfernen?',otaPick:'Bitte zuerst eine .bin-Datei auswählen.',
- otaProgress:'Übertrage … {0} %',otaDone:'Fertig, das Gerät startet neu …',connLost:'Verbindung abgebrochen.',rebootQ:'Gerät neu starten?',
+ otaProgress:'Übertrage … {0} %',otaDone:'Fertig, das Gerät startet neu …',waitBack:'Gerät startet neu, warte auf Antwort … {0} s',connLost:'Verbindung abgebrochen.',rebootQ:'Gerät neu starten?',
  hintPrimary:'Ein einzelner Zähler antwortet immer auf Adresse 254 (Broadcast). Bei mehreren Zählern am Bus braucht jeder eine eigene Primäradresse oder wird per Sekundäradresse abgefragt.',
  hintSecondary:'Die Sekundärsuche grenzt die Ident-Nummern Ziffer für Ziffer ein (Wildcards). Mit „Setzen“ bekommt ein Zähler eine neue Primäradresse; das Gerät prüft sie danach mit einer Abfrage. Es wird die erste markierte Baudrate verwendet.',
  secAddr:'Sekundäradresse',manufacturer:'Hersteller',medium:'Medium',primAddr:'Primäradresse',newAddr:'Neue Adresse',adopt:'Übernehmen',
@@ -203,7 +203,7 @@ en:{hBus:'Bus:',hNext:'Next poll:',hWifi:'WiFi:',tabOverview:'Overview',tabBus:'
  flowReturn:'Flow/return',noData:'no data',now:'now',pollTriggered:'Poll triggered …',bySecondary:'via secondary address',remove:'Remove',noCfgMeters:'No meters configured.',
  unsaved:'Unsaved changes',sent:'Request sent.',meterN:'Meter {0}',savedPolling:'Saved, polling started.',saved:'Saved.',
  pwShort:'At least 6 characters.',pwMismatch:'The entries do not match.',pwOffQ:'Remove password protection?',otaPick:'Please select a .bin file first.',
- otaProgress:'Uploading … {0} %',otaDone:'Done, the device is restarting …',connLost:'Connection lost.',rebootQ:'Restart the device?',
+ otaProgress:'Uploading … {0} %',otaDone:'Done, the device is restarting …',waitBack:'Device is restarting, waiting for it … {0} s',connLost:'Connection lost.',rebootQ:'Restart the device?',
  hintPrimary:'A single meter always answers on address 254 (broadcast). With several meters on the bus each needs its own primary address or is read via its secondary address.',
  hintSecondary:'The secondary search narrows down the identification numbers digit by digit (wildcards). “Set” gives a meter a new primary address; the device then verifies it with a read. The first ticked baud rate is used.',
  secAddr:'Secondary address',manufacturer:'Manufacturer',medium:'Medium',primAddr:'Primary address',newAddr:'New address',adopt:'Add',
@@ -371,11 +371,15 @@ $('bPw').onclick=()=>{const a=$('pw1').value,b=$('pw2').value;if(a.length<6){$('
 $('bPwOff').onclick=()=>{if(confirm(t('pwOffQ')))setAuth({password:''})};
 $('pubRead').onchange=e=>setAuth({publicRead:e.target.checked});
 // uploads a firmware image to the device; sha (optional): the device rejects a different image
+// after a restart: reload as soon as the device answers again (fresh uptime), not after a fixed delay
+function waitBack(msg){const t0=Date.now();const tick=async()=>{const el=Math.round((Date.now()-t0)/1000);if(msg)$(msg).textContent=t('waitBack',el);
+ if(el>=3)try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(2000)});if(r.ok&&(await r.json()).uptime<=el+2)return location.reload()}catch(e){}
+ if(el>120)return location.reload();setTimeout(tick,1500)};setTimeout(tick,1500)}
 function setOtaBusy(b){$('bGh').disabled=$('bGhUrl').disabled=$('bOta').disabled=b}
 function uploadFw(blob,name,sha,bar,msg){const fd=new FormData();fd.append('firmware',blob,name);const x=new XMLHttpRequest();
  x.open('POST','/api/ota'+(sha?'?sha256='+encodeURIComponent(sha):''));setOtaBusy(true);
  x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);$(bar).style.width=p+'%';$(msg).textContent=t('otaProgress',p)}};
- x.onload=()=>{if(x.status==200){$(msg).textContent=t('otaDone');setTimeout(()=>location.reload(),15000)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$(msg).textContent=t('error',m);setOtaBusy(false)}};
+ x.onload=()=>{if(x.status==200){$(msg).textContent=t('otaDone');waitBack(msg)}else{let m=x.status;try{m=JSON.parse(x.responseText).error}catch(e){}$(msg).textContent=t('error',m);setOtaBusy(false)}};
  x.onerror=()=>{$(msg).textContent=t('connLost');setOtaBusy(false)};x.send(fd)}
 $('bOta').onclick=()=>{const f=$('otaFile').files[0];if(!f){$('otaMsg').textContent=t('otaPick');return}uploadFw(f,f.name,'','otaProg','otaMsg')};
 // ---- firmware from GitHub releases: the browser lists them and downloads the image from GitHub Pages
@@ -414,9 +418,9 @@ $('bGhUrl').onclick=()=>{const u=$('ghUrlIn').value.trim(),sha=$('ghShaIn').valu
  if(/^http:\/\//.test(u))urlInstall(u,sha);else if(/^https:\/\//.test(u))ghInstall(u,sha,u,'ghUrlConfirm');else $('ghMsg').textContent=t('error','http(s)://…')};
 async function pollUrl(){let st;try{st=await api('ota/url')}catch(e){setTimeout(pollUrl,1500);return}
  if(st.state=='download'){const p=st.total?Math.round(st.done*100/st.total):0;$('ghProg').style.width=p+'%';$('ghMsg').textContent=t('ghProgress',p);setTimeout(pollUrl,1000)}
- else if(st.state=='done'){$('ghProg').style.width='100%';$('ghMsg').textContent=t('ghDone');setTimeout(()=>location.reload(),20000)}
+ else if(st.state=='done'){$('ghProg').style.width='100%';$('ghMsg').textContent=t('ghDone');waitBack('ghMsg')}
  else if(st.state=='error'){$('ghMsg').textContent=t('error',st.error||'?');setOtaBusy(false)}}
-$('bReboot').onclick=async()=>{if(!confirm(t('rebootQ')))return;await post('reboot');setTimeout(()=>location.reload(),6000)};
+$('bReboot').onclick=async()=>{if(!confirm(t('rebootQ')))return;await post('reboot');waitBack()};
 
 // ---- scan
 let scanTimer=null,lastFound=[],lastScan={};

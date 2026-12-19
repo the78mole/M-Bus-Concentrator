@@ -194,24 +194,30 @@ static void handleOtaDone() {
   }
   sendJson("{\"ok\":true}");
   delay(500);
-  ESP.restart();
+  wifisetup::restart();
 }
 
 void begin() {
   server.addMiddleware([](WebServer &s, Middleware::Callback next) { return auth::check(s) ? next() : true; });
-#ifndef RELEASE_BUILD
-  // Request log (dev builds): finds the last request before the web server went silent.
+  // Request timing. All builds log requests that hold the loop for long, so a "loop: http
+  // blocked" line either has a slow request next to it or came from a connection that never
+  // sent a complete request (the sync server waits up to 5 s per header line for it).
+  // Dev builds also log every request: finds the last request before the server went silent.
   server.addMiddleware([](WebServer &s, Middleware::Callback next) {
-    if (s.uri() == "/api/log") return next();  // the log tab polls this every 2 s
+    const char *method = s.method() == HTTP_GET ? "GET" : "POST";
     uint32_t t0 = millis();
-    dlog::printf("web: > %s %s (heap %u)\n", s.method() == HTTP_GET ? "GET" : "POST", s.uri().c_str(),
-                  (unsigned)ESP.getFreeHeap());
+#ifndef RELEASE_BUILD
+    bool verbose = s.uri() != "/api/log";  // the log tab polls this every 2 s
+    if (verbose) dlog::printf("web: > %s %s (heap %u)\n", method, s.uri().c_str(), (unsigned)ESP.getFreeHeap());
+#else
+    constexpr bool verbose = false;
+#endif
     bool r = next();
-    dlog::printf("web: < %s %lu ms\n", s.uri().c_str(), (unsigned long)(millis() - t0));
+    uint32_t dt = millis() - t0;
+    if (verbose || dt > 500) dlog::printf("web: < %s %s %lu ms\n", method, s.uri().c_str(), (unsigned long)dt);
     g_lastServed = millis();
     return r;
   });
-#endif
   // The page is served gzipped straight from flash (scripts/gzip_ui.py): the plain ~56 kB
   // either did not fit into one heap block (send) or flooded the WiFi TX queue (send_P).
   // The ETag is the firmware version, so browsers revalidate and usually get a 304.
@@ -296,7 +302,7 @@ void begin() {
   server.on("/api/reboot", HTTP_POST, [] {
     sendJson("{\"ok\":true}");
     delay(300);
-    ESP.restart();
+    wifisetup::restart();
   });
   server.onNotFound([] { sendError("not found", 404); });
   server.begin();
@@ -320,7 +326,6 @@ static void idleProbe() {
 
 void loop() {
   server.handleClient();
-  live::loop();
 #ifndef RELEASE_BUILD
   idleProbe();
 #endif

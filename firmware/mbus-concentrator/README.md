@@ -148,6 +148,17 @@ and reconnects with backoff. With a password set, the browser first gets a
 one-time ticket from `/api/live` (Basic Auth does not reach a WebSocket on another
 port).
 
+### Log messages about a busy loop
+
+The web server, the WebSocket server, WiFi and the LED share one Arduino loop, and
+the HTTP server is synchronous. When one pass takes longer than 0.5 s the log says
+`loop: <part> blocked <n> ms` (`http`, `live` or `wifi`). Requests slower than
+0.5 s are logged as `web: < GET /path <n> ms`. A `loop: http blocked` without such a
+line comes from a connection that never finished its request: the server waits up to
+5 s per header line, which browsers can cause with speculative or stale connections
+right after a restart. The WebSocket server waits at most 1.5 s
+(`WEBSOCKETS_TCP_TIMEOUT`).
+
 ### Languages
 
 The web UI is German and English. It follows the browser language when it is one

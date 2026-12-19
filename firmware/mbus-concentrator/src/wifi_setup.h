@@ -14,4 +14,7 @@ bool startApScan();
 void apsJson(JsonObject out);
 // Reconnects, picking the strongest AP of the SSID.
 void reconnect();
+// Leaves the network cleanly (deauth) and restarts. A plain ESP.restart() leaves the AP with a
+// stale association, and the first connect after boot then fails (reason 202) and costs ~5 s.
+[[noreturn]] void restart();
 }  // namespace wifisetup

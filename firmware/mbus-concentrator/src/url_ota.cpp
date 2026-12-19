@@ -5,6 +5,7 @@
 #include "app.h"
 #include "dlog.h"
 #include "ota_verify.h"
+#include "wifi_setup.h"
 
 namespace urlota {
 
@@ -32,7 +33,7 @@ static void download() {
     g_state = "done";
     dlog::println("ota: update written, rebooting");
     delay(1500);  // let the UI see "done"
-    ESP.restart();
+    wifisetup::restart();
   }
   g_error = err;
   g_state = "error";
