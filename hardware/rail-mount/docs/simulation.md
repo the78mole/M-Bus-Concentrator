@@ -77,7 +77,7 @@ follower MJD45H11/BCX56 on MBus−, MBus+ through shunt, pulse resistor and PTC.
 
 ![Original stage](img/sch-master-orig.svg)
 
-**Receiver and current measurement:** INA169 with input clamp (R37, D9/D10) and output clamp (D6), comparator
+**Receiver and current measurement:** INA169 with input clamp (R39, D9/D10) and output clamp (D6), comparator
 TLV7031 with the PWM threshold from IO40, ADC channel CH3.
 
 ![Receiver](img/sch-receiver.svg)
@@ -196,13 +196,13 @@ it limits the current but starves the bus during the edges on long cables and st
 ![Short in time](img/sim-short-tran.png)
 
 * At the moment of the short the 56 µF of the boost output discharge through the shunt, the 1 Ω series resistor
-  R38, the PTC and the output PNP: **9.4 A peak** for some 10 µs, 166 W peak and 25 mJ in the PNP. The same happens
+  R40, the PTC and the output PNP: **9.4 A peak** for some 10 µs, 166 W peak and 25 mJ in the PNP. The same happens
   on a smaller scale at every space → mark edge, because V_MBUS recovers to about 15 V during the space bits.
-  Without R38 the peak was 15.7 A, close to the MJD45H11's 16 A pulse rating; R38 was added for this (2026-12-19).
-* The sense voltage across the shunt reaches 4.7 V in the pulse; the input clamp (R37 1k, D9/D10) keeps the INA169
+  Without R40 the peak was 15.7 A, close to the MJD45H11's 16 A pulse rating; R40 was added for this (2026-12-19).
+* The sense voltage across the shunt reaches 4.7 V in the pulse; the input clamp (R39 1k, D9/D10) keeps the INA169
   inputs at max. 0.65 V (absolute maximum +2 V).
 * After that the eFuse limits the current to 1.32 A. The output PNP dissipates 18 W in space bits and about 1 W in
-  mark bits (mean 13.9 W while transmitting 0x00), as in the DC sweep above; R38 dissipates 1.7 W.
+  mark bits (mean 13.9 W while transmitting 0x00), as in the DC sweep above; R40 dissipates 1.7 W.
 * The INA169 reading clamps at about 1 A, far above any normal bus current, so it is a clear short indication for
   the firmware.
 

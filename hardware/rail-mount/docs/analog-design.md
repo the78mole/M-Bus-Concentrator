@@ -83,9 +83,9 @@ of 12.9 V, independent of the load (1.5 mA to 300 mA).
 3. **Output PNP MJD45H11 (DPAK, 80 V / 8 A)** instead of the BCP53, for 80+ slaves and the 1.32 A short-circuit current.
 4. **Shunt 0.5 Ω / 2 W (R30), PTC 1.5 A (F1)** instead of 10 Ω and 50 mA: the original values would drop 1.4 V and
    dissipate 0.2 W at 140 mA, and burn on a short.
-5. **1 Ω pulse-proof series resistor (R38, 2512)** behind the shunt. On a hard bus short the boost output capacitors
-   (56 µF at 34 V) discharge through the shunt and the output PNP: without R38 the peak is 15.7 A, close to the
-   16 A pulse rating of the MJD45H11; with R38 it is 9.4 A. It costs 0.14 V at 140 mA and dissipates 1.7 W during a
+5. **1 Ω pulse-proof series resistor (R40, 2512)** behind the shunt. On a hard bus short the boost output capacitors
+   (56 µF at 34 V) discharge through the shunt and the output PNP: without R40 the peak is 15.7 A, close to the
+   16 A pulse rating of the MJD45H11; with R40 it is 9.4 A. It costs 0.14 V at 140 mA and dissipates 1.7 W during a
    continuous short (decision 2026-12-19). Use a pulse-proof type (anti-surge thick film, e.g. Vishay CRCW-HP or
    Bourns CRS/CHP series).
 
@@ -100,9 +100,9 @@ Slaves answer by drawing an extra 11-20 mA on top of their quiescent current (1.
   Not the INA168: it has the same pinout but g_m = 200 µA/V and would give only 0.68 mV/mA with 6k8
   (first drafts up to 2026-12-19 named the INA168 by mistake; corrected 2026-12-20).
 * INA169 input protection: the sense voltage reaches 4.7 V during the discharge pulse of a short (absolute maximum
-  of the INA169: +2 V differential). IN+ connects directly to the shunt, IN− through R37 (1k); D9/D10 (1N4148WS,
-  antiparallel) clamp IN+ − IN− to one diode drop (simulated max. 0.65 V), R37 limits their current to a few mA
-  (datasheet allows 10 mA). IN− is a high-impedance input, so R37 does not change the gain. Silicon diodes, not
+  of the INA169: +2 V differential). IN+ connects directly to the shunt, IN− through R39 (1k); D9/D10 (1N4148WS,
+  antiparallel) clamp IN+ − IN− to one diode drop (simulated max. 0.65 V), R39 limits their current to a few mA
+  (datasheet allows 10 mA). IN− is a high-impedance input, so R39 does not change the gain. Silicon diodes, not
   Schottky: their leakage at the ≤ 70 mV of normal operation is negligible, a Schottky's µA leakage through 1k would
   shift the reading by several mA.
 * The INA169 output goes to the TLV7031 comparator (through 1k) and to the ADC (through 1k).
@@ -141,12 +141,12 @@ through L1, D2, the shunt and the bus. Simulated dissipation ([simulation.md](si
 
 | Short while | Output PNP (MJD45H11) | Shunt 0.5 Ω | Series resistor 1 Ω | Note |
 |---|---|---|---|---|
-| first ≈ 50 µs (capacitor discharge) | 166 W peak, 25 mJ | | | 9.4 A peak, limited by R38 |
-| mark (idle) | ≈ 1.05 W | 0.87 W | 1.7 W | firmware switches off as well (R38 near its rating) |
+| first ≈ 50 µs (capacitor discharge) | 166 W peak, 25 mJ | | | 9.4 A peak, limited by R40 |
+| mark (idle) | ≈ 1.05 W | 0.87 W | 1.7 W | firmware switches off as well (R40 near its rating) |
 | space bits (master transmits) | up to 18 W | 0.87 W | 1.7 W | firmware must stop within ≈ 20 ms |
 
 The PNP only drops voltage while it holds a space (MBus− at about 13.5 V); in idle it is saturated.
-So the PNP is at risk only while the master transmits; the 1.7 W in R38 makes a continuous idle short undesirable
+So the PNP is at risk only while the master transmits; the 1.7 W in R40 makes a continuous idle short undesirable
 as well.
 
 Firmware requirements:

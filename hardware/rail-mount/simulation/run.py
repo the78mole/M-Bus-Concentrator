@@ -350,7 +350,7 @@ pulse = np.trapezoid(p[on], t[on])
 results.append(f'| Short at 5 ms while sending 0x00 at 2400 Bd, eFuse {ILIM} A | discharge of the 56 µF boost output: '
                f'peak {ish.max():.1f} A, output PNP peak {p.max():.0f} W / {pulse * 1e3:.0f} mJ; then {np.median(ish[plateau]):.2f} A, '
                f'output PNP {np.median(p[plateau]):.1f} W in space bits, mean {p[t > 7e-3].mean():.1f} W; INA169 input max {vina.max():.2f} V, '
-               f'series resistor R38 {np.median(ish[plateau]) ** 2:.1f} W |')
+               f'series resistor R40 {np.median(ish[plateau]) ** 2:.1f} W |')
 
 # ----------------------------------------------------------------- 5. threshold PWM settling
 body = 'VPWM pwm 0 PULSE(0 3.3 0 20n 20n 7.5u 50u)\nRT pwm thr 10k\nCT thr 0 1u'
