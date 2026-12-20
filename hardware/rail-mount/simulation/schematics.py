@@ -116,7 +116,7 @@ def receiver():
     d.add(elm.Fuse().at((2, 2.5)).down().to((2, 0)).label('F1\nPTC', loc='bot'))
     d.add(elm.Dot(open=True).at((2, 0)).label('MBus+ (J2.1)', loc='bot'))
     ina = d.add(elm.Opamp(leads=True).flip().at((10.5, 6.6)).anchor('in2').right()
-                .label('U7\nINA168', loc='center', ofst=(-.4, 0)))
+                .label('U7\nINA169', loc='center', ofst=(-.4, 0)))
     p, n, o = ina.in2, ina.in1, ina.out
     wire(d, (2, 8), (9.5, 8), (9.5, p[1]), p)
     d.add(R().at((2, 5)).right().to((5.5, 5)).label('R37 1k'))

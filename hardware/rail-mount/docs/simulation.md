@@ -1,14 +1,14 @@
 # mbc-s3-a: simulation of the M-Bus master and slave
 
 The analog parts of the M-Bus interface were simulated with ngspice 42: the master transmitter, the receiver
-(INA168 + comparator), overload behaviour and the comparator threshold, together with a behavioural M-Bus slave
+(INA169 + comparator), overload behaviour and the comparator threshold, together with a behavioural M-Bus slave
 and a cable model. The circuit itself is described in [analog-design.md](analog-design.md).
 
 All sources are in [`../simulation/`](../simulation/):
 
 | File | Content |
 |---|---|
-| [`models.lib`](../simulation/models.lib) | device models and subcircuits: transistors, INA168, TLV7031, master stages, slave, load, cable |
+| [`models.lib`](../simulation/models.lib) | device models and subcircuits: transistors, INA169, TLV7031, master stages, slave, load, cable |
 | [`run.py`](../simulation/run.py) | generates the testbenches, runs ngspice, measures and plots |
 | `cir/*.cir` | generated testbenches (one per case, can be run alone: `cd cir && ngspice <file>.cir`) |
 | [`results.md`](../simulation/results.md) | complete table of all measured cases |
@@ -28,7 +28,7 @@ pip install schemdraw && python3 schematics.py   # only after changes to the sch
 ```mermaid
 flowchart LR
   subgraph Master["MASTER (as built)"]
-    VM[V_MBUS 34 V<br/>boost as ideal source] --> SH[0.5 Ω shunt + INA168<br/>3.4 mV/mA, input + output clamp, 1 Ω series]
+    VM[V_MBUS 34 V<br/>boost as ideal source] --> SH[0.5 Ω shunt + INA169<br/>3.4 mV/mA, input + output clamp, 1 Ω series]
     SH --> PTC[PTC 0.1 Ω]
     TX[TX = IO21] --> DRV[BC817 + 39k / 13 V zener]
     DRV --> PP[MJD45H11 + BCX56<br/>complementary follower]
@@ -44,7 +44,7 @@ flowchart LR
 * **Transistors:** generic Gummel-Poon models derived from the datasheet ratings (BC817-25, BCX56, BCP53, MJD45H11).
   They are good for operating points and edge timing at M-Bus baud rates. Vendor models can be dropped into
   `models.lib` for a final check.
-* **INA168:** ideal transconductance 1 mA/V into the load resistor with the datasheet bandwidth (≈ 800 kHz at 5 kΩ).
+* **INA169:** ideal transconductance 1 mA/V into the load resistor with the datasheet bandwidth (≈ 800 kHz at 5 kΩ).
 * **TLV7031:** ideal comparator with 3 µs propagation delay, no offset and no hysteresis. The offset is handled by the
   firmware calibration described in [analog-design.md](analog-design.md#m-bus-receiver-slaves--master).
 * **Slave:** behaves like a TSS721-based meter. 2 × 215 Ω protection resistors (430 Ω total), polarity-free bridge,
@@ -77,7 +77,7 @@ follower MJD45H11/BCX56 on MBus−, MBus+ through shunt, pulse resistor and PTC.
 
 ![Original stage](img/sch-master-orig.svg)
 
-**Receiver and current measurement:** INA168 with input clamp (R37, D9/D10) and output clamp (D6), comparator
+**Receiver and current measurement:** INA169 with input clamp (R37, D9/D10) and output clamp (D6), comparator
 TLV7031 with the PWM threshold from IO40, ADC channel CH3.
 
 ![Receiver](img/sch-receiver.svg)
@@ -143,7 +143,7 @@ few ohms in series with J2.2 or an RC snubber across the bus damp it.
 
 The edges recharge the 180 nF of the cable by 13 V within a few microseconds. Q3 (MJD45H11, 8 A continuous) and
 Q4 (BCX56, 1 A continuous / 1.5 A peak) carry these pulses easily. The negative current flows back into the 56 µF of
-the boost output. The INA168 only measures one direction, so its output stays at 0 V then; that is harmless, because
+the boost output. The INA169 only measures one direction, so its output stays at 0 V then; that is harmless, because
 the master does not listen while it transmits. The far slave draws a constant current, it only sees the voltage.
 
 ## 3. Receiver: slave → master
@@ -169,7 +169,7 @@ The 400 kHz boost ripple is common mode for the shunt and does not disturb the r
 ![RX currents](img/sim-rx-current.png)
 
 The bus current at the master follows the slave's current step with a short ringing of the cable (a few µs, up to
-about ±4 mA); the INA168 reading stays within 0.5 mA of the true current. With 80 UL the 11 mA step sits on 120 mA of
+about ±4 mA); the INA169 reading stays within 0.5 mA of the true current. With 80 UL the 11 mA step sits on 120 mA of
 idle current; the comparator threshold follows the idle current, so the step is detected just as well as with one
 slave. The bus voltage changes by only 0.07 V at the master and 0.13 V at the far slave, so the answer is visible
 only in the current.
@@ -180,7 +180,7 @@ only in the current.
 
 Load resistance across J2 swept from 0.05 Ω to 1 kΩ, supply limited to the eFuse limit of 1.32 A:
 
-| Short while | Bus current | Output PNP | Shunt | INA168 reading |
+| Short while | Bus current | Output PNP | Shunt | INA169 reading |
 |---|---|---|---|---|
 | mark (idle) | 1.32 A | 1.05 W | 0.87 W | clamped (≈ 1 A) |
 | space (transmitting) | 1.32 A | **18 W** | 0.87 W | clamped (≈ 1 A) |
@@ -199,11 +199,11 @@ it limits the current but starves the bus during the edges on long cables and st
   R38, the PTC and the output PNP: **9.4 A peak** for some 10 µs, 166 W peak and 25 mJ in the PNP. The same happens
   on a smaller scale at every space → mark edge, because V_MBUS recovers to about 15 V during the space bits.
   Without R38 the peak was 15.7 A, close to the MJD45H11's 16 A pulse rating; R38 was added for this (2026-12-19).
-* The sense voltage across the shunt reaches 4.7 V in the pulse; the input clamp (R37 1k, D9/D10) keeps the INA168
+* The sense voltage across the shunt reaches 4.7 V in the pulse; the input clamp (R37 1k, D9/D10) keeps the INA169
   inputs at max. 0.65 V (absolute maximum +2 V).
 * After that the eFuse limits the current to 1.32 A. The output PNP dissipates 18 W in space bits and about 1 W in
   mark bits (mean 13.9 W while transmitting 0x00), as in the DC sweep above; R38 dissipates 1.7 W.
-* The INA168 reading clamps at about 1 A, far above any normal bus current, so it is a clear short indication for
+* The INA169 reading clamps at about 1 A, far above any normal bus current, so it is a clear short indication for
   the firmware.
 
 The simulation is pessimistic (no ESR of the output capacitors, no wiring inductance, ideal short); check the pulse

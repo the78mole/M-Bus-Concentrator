@@ -96,7 +96,7 @@ flowchart LR
 * The eFuse sits before the boost converter and switches only the M-Bus branch. Current limit 1.32 A (R_ILIM 9k09),
   enough for at least 80 slaves also on 5 V USB (source must offer 1.5 A). UVLO 4.3 V, OVP 21.9 V, auto-retry.
 * M-Bus master after the Uni Paderborn mini-master, improved after simulation: complementary emitter follower
-  (MJD45H11 + BCX56) in the MBus− leg with a 13 V zener reference, 0.5 Ω shunt in MBus+ measured by an INA168
+  (MJD45H11 + BCX56) in the MBus− leg with a 13 V zener reference, 0.5 Ω shunt in MBus+ measured by an INA169
   (3.4 mV/mA), PTC 1.5 A, SMBJ36CA on both lines. The receiver is a TLV7031 comparator with a PWM-controlled
   threshold (RC from IO40). Details in [analog-design.md](rail-mount/docs/analog-design.md).
 * All analog measurements go through an MCP3428 I²C ADC (12 bit, 2.048 V reference, address 0x68):
