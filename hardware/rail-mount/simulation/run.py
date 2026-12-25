@@ -14,7 +14,7 @@ CIR, OUT, IMG = HERE / 'cir', HERE / 'out', HERE.parent / 'docs' / 'img'
 for d in (CIR, OUT, IMG): d.mkdir(parents=True, exist_ok=True)
 
 VM, UL = 34.0, 1.5e-3                 # boost output, one M-Bus unit load
-V_PER_A = 3.4                         # INA168 scaling as built: 0.5 Ohm * 1 mA/V * 6k8
+V_PER_A = 3.4                         # INA169 scaling as built: 0.5 Ohm * 1 mA/V * 6k8
 ILIM = 1.32                           # eFuse current limit (R_ILIM 9k09)
 CABLES = {  # name: (loop resistance, capacitance between the wires, loop inductance, label)
     'short': (0.8, 1e-9, 6e-6, '10 m, 1 nF'),
@@ -97,11 +97,11 @@ for s, ls in (('MASTER_ORIG', '--'), ('MASTER', '-')):
     i, vbus, vn, ib = dc[s]['space']
     ax[1].plot(i * 1e3, vn * i, ls, color='C3', label=f'output PNP in space, {STAGES[s]}')
 i, vbus, vn, ib = dc['MASTER']['mark']
-ax[1].plot(i * 1e3, ib, color='C2', label='INA168 output (V), as built')
+ax[1].plot(i * 1e3, ib, color='C2', label='INA169 output (V), as built')
 ax[0].axhline(12, color='grey', lw=0.6, ls=':')
 ax[0].axvline(80 * 1.5 + 20, color='grey', lw=0.6, ls=':')
 ax[0].set(xlabel='bus load current (mA)', ylabel='bus voltage at J2 (V)', title='Bus voltage vs. load', ylim=(0, 36))
-ax[1].set(xlabel='bus load current (mA)', ylabel='W  /  V', title='PNP dissipation in space, INA168 output')
+ax[1].set(xlabel='bus load current (mA)', ylabel='W  /  V', title='PNP dissipation in space, INA169 output')
 for a in ax: a.grid(alpha=.3); a.legend(fontsize=8)
 fig.tight_layout(); fig.savefig(IMG / 'sim-dc.png', dpi=110); plt.close(fig)
 
@@ -242,7 +242,7 @@ for col, baud in enumerate((2400, 9600)):
         t, vst, ib, thr, rx, w = rx_case('long', n, baud)
         a = axs[row, col]
         lo, hi = ib.min(), ib.max()
-        a.plot(t * 1e3, ib, label='INA168 output (IN+)')
+        a.plot(t * 1e3, ib, label='INA169 output (IN+)')
         a.plot(t * 1e3, thr, label='threshold (IN-, PWM + RC)')
         a.plot(t * 1e3, vst / 3.3 * (hi - lo) * 0.6 + hi + 0.01, color='k', lw=.8, alpha=.5, label='slave TXD (scaled)')
         a.plot(t * 1e3, rx / 3.3 * (hi - lo) * 0.6 + hi + (hi - lo), color='C3', lw=.8, label='comparator out = IO38 (scaled)')
@@ -274,7 +274,7 @@ XL sp sn LOAD params: I={max(n - 1, 1e-6) * UL}
     axs[0, col].set(ylabel='V', title=f'{CABLES["long"][3]}, {n} UL, 9600 Bd, 11 mA answer')
     a = axs[1, col]
     a.plot(ms, ish * 1e3, color='C2', label='bus current at master (shunt R30)')
-    a.plot(ms, ib / V_PER_A * 1e3, color='k', lw=.8, ls='--', label='INA168 reading (V / 3.4 mV/mA)')
+    a.plot(ms, ib / V_PER_A * 1e3, color='k', lw=.8, ls='--', label='INA169 reading (V / 3.4 mV/mA)')
     a.plot(ms, np.abs(isl) * 1e3, color='C1', lw=.9, label='current of the answering slave')
     a.set(ylabel='mA', xlabel='ms')
     for x in axs[:, col]: x.grid(alpha=.3)
@@ -302,11 +302,11 @@ RLOAD busp busn 1k
                                      '.dc RLOAD 0.05 1000 0.5')[:6]
     ibus, p = vbus / r, vn * -ic
     ax[0].plot(r, ibus * 1e3, color=col, label=f'bus current, TX {lab}')
-    ax[0].plot(r, ib / V_PER_A * 1e3, color=col, ls=':', label=f'INA168 reading, TX {lab}')
+    ax[0].plot(r, ib / V_PER_A * 1e3, color=col, ls=':', label=f'INA169 reading, TX {lab}')
     ax[1].plot(r, p, color=col, label=f'output PNP (MJD45H11), TX {lab}')
     ax[1].plot(r, ibus ** 2 * 0.5, color=col, ls='--', lw=.8, label=f'shunt 0.5 Ω, TX {lab}')
     results.append(f'| Overload sweep 0.05 Ω-1 kΩ, TX {lab}, eFuse limit {ILIM} A | max bus current {ibus.max() * 1e3:.0f} mA, '
-                   f'output PNP max {p.max():.2f} W, shunt max {(ibus ** 2).max() * 0.5:.2f} W, INA168 clamps at '
+                   f'output PNP max {p.max():.2f} W, shunt max {(ibus ** 2).max() * 0.5:.2f} W, INA169 clamps at '
                    f'{ib.max() / V_PER_A * 1e3:.0f} mA reading |')
 ax[0].set(xscale='log', xlabel='load resistance across J2 (Ω)', ylabel='mA', title=f'Overload: bus current (eFuse {ILIM} A)')
 ax[1].set(xscale='log', xlabel='load resistance across J2 (Ω)', ylabel='W', title='Dissipation')
@@ -337,7 +337,7 @@ axs[0].plot(ms, vbus, color='C1', label='bus at J2')
 axs[0].plot(ms, vtx * 3, color='k', lw=.8, alpha=.5, label='TX (IO21), scaled')
 axs[0].axvline(5, color='grey', ls=':'); axs[0].set(ylabel='V', title='Bus shorted (0.1 Ω) at 5 ms while the master sends 0x00 bytes, 2400 Bd')
 axs[1].plot(ms, ish * 1e3, color='C2', label='bus current (shunt R30)')
-axs[1].plot(ms, ib / V_PER_A * 1e3, color='k', lw=.8, ls='--', label='INA168 reading')
+axs[1].plot(ms, ib / V_PER_A * 1e3, color='k', lw=.8, ls='--', label='INA169 reading')
 axs[1].axhline(ILIM * 1e3, color='C3', ls=':', lw=.8, label=f'eFuse limit {ILIM} A')
 axs[1].set(ylabel='mA')
 axs[2].plot(ms, p, color='C3', label='output PNP Q3 (MJD45H11)')
@@ -349,8 +349,8 @@ on, plateau = (t > 5e-3) & (t < 5.5e-3), (t > 7e-3) & (vtx < 1.65)
 pulse = np.trapezoid(p[on], t[on])
 results.append(f'| Short at 5 ms while sending 0x00 at 2400 Bd, eFuse {ILIM} A | discharge of the 56 µF boost output: '
                f'peak {ish.max():.1f} A, output PNP peak {p.max():.0f} W / {pulse * 1e3:.0f} mJ; then {np.median(ish[plateau]):.2f} A, '
-               f'output PNP {np.median(p[plateau]):.1f} W in space bits, mean {p[t > 7e-3].mean():.1f} W; INA168 input max {vina.max():.2f} V, '
-               f'series resistor R38 {np.median(ish[plateau]) ** 2:.1f} W |')
+               f'output PNP {np.median(p[plateau]):.1f} W in space bits, mean {p[t > 7e-3].mean():.1f} W; INA169 input max {vina.max():.2f} V, '
+               f'series resistor R40 {np.median(ish[plateau]) ** 2:.1f} W |')
 
 # ----------------------------------------------------------------- 5. threshold PWM settling
 body = 'VPWM pwm 0 PULSE(0 3.3 0 20n 20n 7.5u 50u)\nRT pwm thr 10k\nCT thr 0 1u'

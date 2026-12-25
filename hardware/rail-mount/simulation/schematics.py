@@ -95,7 +95,7 @@ def master(orig=False):
         d.add(elm.Fuse().right().label('PTC\n50 mA', loc='bot'))
     else:
         d.add(R().at((19, TOP)).right().label('R30 0.5 Ω\nshunt', loc='bot'))
-        d.add(R().right().label('R38 1 Ω\npulse-proof', loc='bot'))
+        d.add(R().right().label('R40 1 Ω\npulse-proof', loc='bot'))
         d.add(elm.Fuse().right().label('F1\nPTC 1.5 A', loc='bot'))
     d.add(elm.Line().right().to((33, TOP)))
     d.add(elm.Dot(open=True).at((33, TOP)).label('MBus+ (J2.1)', loc='right'))
@@ -112,14 +112,14 @@ def receiver():
     d.add(elm.Dot().at((2, 8)))
     d.add(R().at((2, 8)).down().to((2, 5)).label('R30\n0.5 Ω', loc='bot'))
     d.add(elm.Dot().at((2, 5)))
-    d.add(R().at((2, 5)).down().to((2, 2.5)).label('R38\n1 Ω', loc='bot'))
+    d.add(R().at((2, 5)).down().to((2, 2.5)).label('R40\n1 Ω', loc='bot'))
     d.add(elm.Fuse().at((2, 2.5)).down().to((2, 0)).label('F1\nPTC', loc='bot'))
     d.add(elm.Dot(open=True).at((2, 0)).label('MBus+ (J2.1)', loc='bot'))
     ina = d.add(elm.Opamp(leads=True).flip().at((10.5, 6.6)).anchor('in2').right()
-                .label('U7\nINA168', loc='center', ofst=(-.4, 0)))
+                .label('U7\nINA169', loc='center', ofst=(-.4, 0)))
     p, n, o = ina.in2, ina.in1, ina.out
     wire(d, (2, 8), (9.5, 8), (9.5, p[1]), p)
-    d.add(R().at((2, 5)).right().to((5.5, 5)).label('R37 1k'))
+    d.add(R().at((2, 5)).right().to((5.5, 5)).label('R39 1k'))
     wire(d, (5.5, 5), (10, 5), (10, n[1]), n)
     for x, flip, name in ((6.5, False, 'D9'), (8.5, True, 'D10')):
         d.add(elm.Dot().at((x, 8))); d.add(elm.Dot().at((x, 5)))

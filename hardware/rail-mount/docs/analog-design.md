@@ -12,7 +12,7 @@ flowchart LR
   USB[USB-C J1] --> PD[STUSB4500<br/>PD sink, I²C 0x28] --> Q1[AO3401A<br/>VBUS switch] --> VSYS[VSYS<br/>5-20 V]
   VSYS --> BUCK[TPS62933<br/>buck 3.3 V] --> ESP[ESP32-S3]
   VSYS --> EF[TPS2660 eFuse<br/>1.32 A, IMON, ~SHDN] --> BOOST[TPS55340<br/>boost 34 V] --> VMB[V_MBUS]
-  VMB --> SH[0.5 Ω shunt<br/>INA168] --> RS[1 Ω pulse<br/>resistor] --> PTC[PTC 1.5 A] --> BP[MBus+ J2.1]
+  VMB --> SH[0.5 Ω shunt<br/>INA169] --> RS[1 Ω pulse<br/>resistor] --> PTC[PTC 1.5 A] --> BP[MBus+ J2.1]
   VMB --> TXS[TX stage<br/>MJD45H11 + BCX56] --> BN[MBus− J2.2]
   SH --> CMP[TLV7031<br/>comparator] --> ESP
   SH --> ADC[MCP3428<br/>I²C ADC 0x68] --> ESP
@@ -83,9 +83,9 @@ of 12.9 V, independent of the load (1.5 mA to 300 mA).
 3. **Output PNP MJD45H11 (DPAK, 80 V / 8 A)** instead of the BCP53, for 80+ slaves and the 1.32 A short-circuit current.
 4. **Shunt 0.5 Ω / 2 W (R30), PTC 1.5 A (F1)** instead of 10 Ω and 50 mA: the original values would drop 1.4 V and
    dissipate 0.2 W at 140 mA, and burn on a short.
-5. **1 Ω pulse-proof series resistor (R38, 2512)** behind the shunt. On a hard bus short the boost output capacitors
-   (56 µF at 34 V) discharge through the shunt and the output PNP: without R38 the peak is 15.7 A, close to the
-   16 A pulse rating of the MJD45H11; with R38 it is 9.4 A. It costs 0.14 V at 140 mA and dissipates 1.7 W during a
+5. **1 Ω pulse-proof series resistor (R40, 2512)** behind the shunt. On a hard bus short the boost output capacitors
+   (56 µF at 34 V) discharge through the shunt and the output PNP: without R40 the peak is 15.7 A, close to the
+   16 A pulse rating of the MJD45H11; with R40 it is 9.4 A. It costs 0.14 V at 140 mA and dissipates 1.7 W during a
    continuous short (decision 2026-12-19). Use a pulse-proof type (anti-surge thick film, e.g. Vishay CRCW-HP or
    Bourns CRS/CHP series).
 
@@ -95,23 +95,25 @@ R29 (220k) pre-loads MBus− so the stage has a defined level without slaves.
 
 Slaves answer by drawing an extra 11-20 mA on top of their quiescent current (1.5 mA per unit load, UL).
 
-* R30 (0.5 Ω, 2512, 2 W) in MBus+ is the shunt. The INA168 converts it: 0.5 Ω × 1 mA/V × 6k8 = **3.4 mV/mA**
+* R30 (0.5 Ω, 2512, 2 W) in MBus+ is the shunt. The INA169 (transconductance g_m = 1 mA/V) converts it: 0.5 Ω × 1 mA/V × 6k8 = **3.4 mV/mA**
   (600 mA = 2.04 V). A slave answer (11-20 mA) is a step of 37-68 mV.
-* INA168 input protection: the sense voltage reaches 4.7 V during the discharge pulse of a short (absolute maximum
-  of the INA168: +2 V differential). IN+ connects directly to the shunt, IN− through R37 (1k); D9/D10 (1N4148WS,
-  antiparallel) clamp IN+ − IN− to one diode drop (simulated max. 0.65 V), R37 limits their current to a few mA
-  (datasheet allows 10 mA). IN− is a high-impedance input, so R37 does not change the gain. Silicon diodes, not
+  Not the INA168: it has the same pinout but g_m = 200 µA/V and would give only 0.68 mV/mA with 6k8
+  (first drafts up to 2026-12-19 named the INA168 by mistake; corrected 2026-12-20).
+* INA169 input protection: the sense voltage reaches 4.7 V during the discharge pulse of a short (absolute maximum
+  of the INA169: +2 V differential). IN+ connects directly to the shunt, IN− through R39 (1k); D9/D10 (1N4148WS,
+  antiparallel) clamp IN+ − IN− to one diode drop (simulated max. 0.65 V), R39 limits their current to a few mA
+  (datasheet allows 10 mA). IN− is a high-impedance input, so R39 does not change the gain. Silicon diodes, not
   Schottky: their leakage at the ≤ 70 mV of normal operation is negligible, a Schottky's µA leakage through 1k would
   shift the reading by several mA.
-* The INA168 output goes to the TLV7031 comparator (through 1k) and to the ADC (through 1k).
+* The INA169 output goes to the TLV7031 comparator (through 1k) and to the ADC (through 1k).
 * The comparator threshold is a PWM on IO40, filtered by 10k/1 µF (τ = 10 ms, ripple ≤ 2 mV at 20 kHz).
   The firmware sets it to `3.4 mV/mA × (I_idle + 5.5 mA)`, i.e. half of the minimum 11 mA step (18.7 mV) above the
   idle level. Because the step is small, offsets matter: the firmware should calibrate the threshold against the
   comparator itself while the bus is idle (ramp the PWM down until RX starts toggling, that is the idle level including
   the comparator offset; then add 18.7 mV). Use at least 10-bit PWM (3.2 mV steps).
 * A space (current step) gives a high comparator output, so the UART RX on IO38 must be inverted in firmware.
-* D6 (BAT54WS) clamps the INA168 output to 3V3. In normal operation (≤ 600 mA → 2.04 V) it does not conduct;
-  at the 1.32 A limit or on the current spike of a hard short the INA168 would drive its output above 3.3 V.
+* D6 (BAT54WS) clamps the INA169 output to 3V3. In normal operation (≤ 600 mA → 2.04 V) it does not conduct;
+  at the 1.32 A limit or on the current spike of a hard short the INA169 would drive its output above 3.3 V.
   Its leakage at high temperature adds a few 10 mV offset, which the idle measurement calibrates out.
 
 ## Measurement chain (MCP3428)
@@ -124,7 +126,7 @@ It runs in 12-bit mode (240 samples/s, 1 mV per LSB); 14/16 bit are available fo
 |---|---|---|---|
 | CH1 | VSYS | 100k / 10k → ÷ 11 | 22.5 V (OVP is 21.9 V) |
 | CH2 | eFuse IMON | 1.32 V/A | 1.55 A (I_LIM 1.32 A = 1.75 V) |
-| CH3 | Bus current (INA168) | 3.4 mV/mA | 600 mA (0.25 mA per LSB) |
+| CH3 | Bus current (INA169) | 3.4 mV/mA | 600 mA (0.25 mA per LSB) |
 | CH4 | V_MBUS | 220k / 12k → ÷ 19.3 | 39.6 V (nominal 34 V = 1.76 V) |
 
 All CHx− inputs are tied to GND (single-ended use). The source impedances (≤ 11 kΩ) against the MCP3428 input
@@ -139,12 +141,12 @@ through L1, D2, the shunt and the bus. Simulated dissipation ([simulation.md](si
 
 | Short while | Output PNP (MJD45H11) | Shunt 0.5 Ω | Series resistor 1 Ω | Note |
 |---|---|---|---|---|
-| first ≈ 50 µs (capacitor discharge) | 166 W peak, 25 mJ | | | 9.4 A peak, limited by R38 |
-| mark (idle) | ≈ 1.05 W | 0.87 W | 1.7 W | firmware switches off as well (R38 near its rating) |
+| first ≈ 50 µs (capacitor discharge) | 166 W peak, 25 mJ | | | 9.4 A peak, limited by R40 |
+| mark (idle) | ≈ 1.05 W | 0.87 W | 1.7 W | firmware switches off as well (R40 near its rating) |
 | space bits (master transmits) | up to 18 W | 0.87 W | 1.7 W | firmware must stop within ≈ 20 ms |
 
 The PNP only drops voltage while it holds a space (MBus− at about 13.5 V); in idle it is saturated.
-So the PNP is at risk only while the master transmits; the 1.7 W in R38 makes a continuous idle short undesirable
+So the PNP is at risk only while the master transmits; the 1.7 W in R40 makes a continuous idle short undesirable
 as well.
 
 Firmware requirements:

@@ -21,15 +21,15 @@
 * BAT54WS Schottky (Vf ~0.32 V at 1 mA)
 .model DBAT D (IS=2e-7 N=1.05 RS=2 CJO=10p BV=30)
 * SMBJ36CA approximated as an ordinary diode pair with 40 V breakdown (only leakage/capacitance matter here)
-* 1N4148WS (INA168 input clamp)
+* 1N4148WS (INA169 input clamp)
 .model D4148 D (IS=2.52n RS=0.568 N=1.752 CJO=4p TT=20n BV=100)
 .model DTVS D (IS=1e-12 N=1 BV=40 IBV=1m CJO=300p RS=0.5)
 
 * ---------------------------------------------------------------------------
-* INA168: high-side current-shunt monitor, Iout = 1 mA/V * (Vin+ - Vin-)
+* INA169: high-side current-shunt monitor, Iout = 1 mA/V * (Vin+ - Vin-)
 * output is a current source into the external load resistor; supply = Vin+.
 * Bandwidth: datasheet 800 kHz (RL = 5 kOhm) -> Cout = 40 pF.
-.subckt INA168 vinp vinn out
+.subckt INA169 vinp vinn out
 B1 0 out I = max(0, 1m*V(vinp,vinn))
 Cout out 0 40p
 * (output swing limit V+ - 0.9 V not modelled: the output stays below 3.3 V here)
@@ -51,7 +51,7 @@ Eo out 0 d2 0 2
 * 39k/22k) with the first draft's measurement parts (10 Ohm shunt, 3k3, PTC 50 mA).
 * Kept for comparison: it fails on long, lightly loaded buses (see docs).
 * VM = boost output (34 V), TX = IO21 (3.3 V = mark), BUSP/BUSN = J2.1/J2.2,
-* IBUS = INA168 output (33 mV/mA)
+* IBUS = INA169 output (33 mV/mA)
 .subckt MASTER_ORIG VM TX BUSP BUSN IBUS
 RB  TX b3 1k
 RBE b3 0 10k
@@ -61,7 +61,7 @@ R22 nb 0 22k
 Q4  0 nb BUSN BCP53
 RPL VM BUSN 220k
 RSH VM sh 10
-XINA VM sh IBUS INA168
+XINA VM sh IBUS INA169
 RL  IBUS 0 3.3k
 DCL IBUS v33 DBAT
 V33 v33 0 3.3
@@ -73,7 +73,7 @@ DT2 0 BUSN DTVS
 
 * M-Bus master as built on mbc-s3-a Rev 0.1. Pin names = schematic nets:
 * VM = boost output (34 V), TX = IO21 (3.3 V = mark), BUSP/BUSN = J2.1/J2.2,
-* IBUS = INA168 output (3.4 mV/mA, clamped to 3V3 by a BAT54WS).
+* IBUS = INA169 output (3.4 mV/mA, clamped to 3V3 by a BAT54WS).
 * Changes against the original stage:
 *  - complementary emitter follower: an NPN (BCX56) from V_MBUS also drives BUSN,
 *    so the mark->space edge no longer depends on the bus load current
@@ -91,11 +91,11 @@ Q4  0 nb BUSN MJD45H11
 Q5  VM nb BUSN BCX56
 RPL VM BUSN 220k
 RSH VM sh 0.5
-* INA168 input protection: 1k into IN-, antiparallel 1N4148WS between IN+ and IN-
+* INA169 input protection: 1k into IN-, antiparallel 1N4148WS between IN+ and IN-
 RIN sh inn 1k
 DP1 VM inn D4148
 DP2 inn VM D4148
-XINA VM inn IBUS INA168
+XINA VM inn IBUS INA169
 RL  IBUS 0 6.8k
 DCL IBUS v33 DBAT
 V33 v33 0 3.3
